@@ -10,3 +10,7 @@ class Settings(BaseSettings):
     database_url: PostgresDsn
     pwa_origin: str = "http://localhost:3000"
     media_root: Path = Path("./data/media")
+    auth_key_dir: Path | None = None
+    jwt_issuer: str = "vscout"
+    jwt_audience: str = "vscout"
+    trust_caddy_client_ip: bool = False

@@ -1,15 +1,14 @@
 import argparse
 from getpass import getpass
+from pathlib import Path
 
-from pwdlib import PasswordHash
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from app.config import Settings
 from app.db import make_engine, make_sessions
 from app.models import User
-
-password_hasher = PasswordHash.recommended()
+from app.security import generate_keys, password_hasher
 
 
 def read_password() -> str:
@@ -46,12 +45,21 @@ def reset_password(session, username: str, password: str) -> None:
 def main():
     parser = argparse.ArgumentParser(prog="vscout")
     commands = parser.add_subparsers(dest="command", required=True)
+    keys = commands.add_parser("init-auth-keys")
+    keys.add_argument("directory", type=Path)
     create = commands.add_parser("create-admin")
     create.add_argument("username")
     create.add_argument("--display-name")
     reset = commands.add_parser("reset-password")
     reset.add_argument("username")
     args = parser.parse_args()
+    if args.command == "init-auth-keys":
+        try:
+            generate_keys(args.directory)
+        except FileExistsError:
+            parser.exit(1, "Directory already exists; refusing to overwrite keys\n")
+        print("Auth keys created; keep them private and back them up")
+        return
     username = args.username.strip().lower()
     if not username or len(username) > 128:
         parser.error("Username must have 1–128 characters")
