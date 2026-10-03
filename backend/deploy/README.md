@@ -1,6 +1,7 @@
 # Single-VPS deployment (review slice 3)
 
-This slice serves only the backend foundation. Frontend static hosting, the MQTT
+The base stack serves the backend foundation. The optional auth overlay below
+adds signing keys and trusted proxy handling. Frontend static hosting, the MQTT
 broker, and background workers will be added with their respective features.
 Do not point the production PWA at this incomplete API yet.
 
@@ -25,8 +26,11 @@ Use DNS-only records initially if managing the domain through Cloudflare.
 
 The database health check gates the migration service; successful migrations gate
 the API; its readiness check gates Caddy. The API is a non-root container. TLS is
-terminated at Caddy, and forwarded headers are not trusted yet. Auth rate limiting
-must explicitly handle the trusted-proxy boundary before relying on client IPs.
+terminated at Caddy. General forwarded headers are not trusted. Caddy overwrites
+`X-VScout-Client-IP` with the connection address; only the auth overlay enables
+trust in that header, and the API must stay unexposed on the private Docker network.
+If adding another proxy (including Cloudflare proxying), configure trusted upstream
+IP handling before enabling it; otherwise rate limiting groups requests by proxy IP.
 
 ```sh
 docker compose exec api vscout create-admin alex --display-name Alex
@@ -34,6 +38,33 @@ docker compose exec api vscout reset-password alex
 docker compose ps
 docker compose logs --tail=100 api migrate caddy
 ```
+
+## Enable the auth slice
+
+After building the image, create keys once (from `backend/`):
+
+```sh
+mkdir -p secrets
+docker compose run --rm --no-deps --user 0 \
+  -v "$PWD/secrets:/secrets" api sh -c \
+  'vscout init-auth-keys /secrets/auth && chown -R 10001:10001 /secrets/auth'
+docker compose -f compose.yaml -f compose.auth.yaml up -d
+```
+
+The overlay requires an existing key directory and mounts it read-only. It enables
+RS256 auth and trusts only the custom header overwritten by Caddy. Include
+`-f compose.yaml -f compose.auth.yaml` on later deployment commands so recreated
+API containers retain their auth configuration. HTTPS is required for cookies.
+
+Schedule this command every minute on the host, with the working directory set to
+`backend/`, to prune expired auth state:
+
+```sh
+docker compose -f compose.yaml -f compose.auth.yaml exec -T api vscout prune-auth
+```
+
+See `../AUTH.md` for implemented endpoints and remaining contract work. In
+particular, guest/event access and seven-day response replay are not implemented.
 
 ## Updating
 

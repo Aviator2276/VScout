@@ -1,0 +1,49 @@
+name: Backend
+
+on:
+  pull_request:
+    branches: [dev, main]
+    paths: ["backend/**", ".github/workflows/backend.yml"]
+  push:
+    branches: [dev, main]
+    paths: ["backend/**", ".github/workflows/backend.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: vscout
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: vscout_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U vscout -d vscout_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg://vscout:ci-only@localhost:5432/vscout_test
+      TEST_DATABASE_URL: postgresql+psycopg://vscout:ci-only@localhost:5432/vscout_test
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install uv==0.12.8
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run alembic upgrade head
+      - run: uv run alembic check
+      - run: uv run pytest
+      - run: uv run alembic downgrade base
+      - run: uv run alembic upgrade head
+      - run: docker build -t vscout-backend:ci .
