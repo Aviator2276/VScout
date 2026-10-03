@@ -5,8 +5,9 @@ The VScout v2 server uses FastAPI, synchronous SQLAlchemy 2, Alembic, and Postgr
 ## Foundation (review slice 1)
 
 Implemented: application factory, CORS/compression, request IDs, health endpoints,
-user schema, and initial migration. Authentication and the application API are not
-implemented yet; this is not a production-ready backend.
+user schema, and initial migration. Subsequent slices add account tooling and basic
+authentication (see `AUTH.md`). The application API is not implemented yet; this is
+not a production-ready backend.
 
 From `backend/`, with PostgreSQL running:
 
@@ -35,7 +36,7 @@ not in each API process. Never use ORM `create_all()` for production migrations.
 
 Usernames will be normalized to lowercase by account creation/login code. Passwords
 are stored as Argon2id hashes. `auth_version` is reserved for session invalidation
-on password resets; it must be checked by the upcoming authentication implementation.
+on password resets; HTTP authentication checks it on every request.
 
 Deployment decisions: single team, one VPS, local Postgres and media, Compose and
 Caddy. DigitalOcean backups are the chosen initial recovery mechanism, subject to
@@ -54,7 +55,7 @@ uv run vscout reset-password alex
 Passwords are entered through a hidden, confirmed prompt, never CLI arguments.
 These are operator-only commands requiring database access; there is no public
 registration or email recovery. Resetting a password increments `auth_version`;
-the authentication slice will reject sessions created with an older version.
+HTTP authentication rejects sessions created with an older version.
 
 Run PostgreSQL integration tests against a dedicated disposable database (the tests
 apply migrations; do not point them at production):
