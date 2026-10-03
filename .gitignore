@@ -159,3 +159,12 @@ temp/
 
 vscout-agent-kit.zip
 fixes.md
+
+# Python backend
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+backend/data/
+.coverage
