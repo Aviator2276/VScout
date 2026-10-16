@@ -4,6 +4,10 @@ The release PR (`dev` → `main`) adds a section for its version, built from eac
 `Release notes:` line. The app shows the sections newer than the user's previous version in the
 What's New sheet after an update (pwa-offline.md §7.4, PV-11). Write for scouters, not developers.
 
+## 2.0.0-alpha.3
+
+- Fixed the Pit Map getting cut off part way down on iPhone and iPad.
+
 ## 2.0.0-alpha.2
 
 - Scouting data now sends first, a few entries at a time. Robot photos upload in the background,
