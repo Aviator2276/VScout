@@ -98,6 +98,7 @@ export function createServices(config: Config, o: ServiceOverrides = {}) {
   const importer = new Importer(db, store, settings, board, bus, http, clock, {
     tbaKey: config.TBA_API_KEY,
     nexusKey: config.NEXUS_API_KEY,
+    nexusEventKeys: config.NEXUS_EVENT_KEYS,
     statbotics: config.STATBOTICS_ENABLED,
     gameIdsByYear: config.GAME_IDS_BY_YEAR,
     activeGameId: config.ACTIVE_GAME_ID,

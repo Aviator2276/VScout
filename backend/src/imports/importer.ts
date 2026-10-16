@@ -49,6 +49,8 @@ export interface PitMapView {
 export interface ImporterOptions {
   tbaKey?: string | undefined
   nexusKey?: string | undefined
+  /** TBA event key → Nexus event key where they differ; records keep the TBA key */
+  nexusEventKeys?: Record<string, string>
   statbotics: boolean
   gameIdsByYear: Record<string, string>
   activeGameId: string
@@ -77,6 +79,8 @@ export class Importer {
     this.tba = opts.tbaKey ? new TbaClient(http, opts.tbaKey) : null
     this.nexus = opts.nexusKey ? new NexusClient(http, opts.nexusKey) : null
   }
+
+  private nexusKeyFor = (ek: string): string => this.opts.nexusEventKeys?.[ek] ?? ek
 
   nexusDataAsOf = (eventKey: string): number | undefined => this.nexusAsOf.get(eventKey)
 
@@ -335,7 +339,7 @@ export class Importer {
 
   async importNexus(ek: string): Promise<number> {
     if (!this.nexus) return 0
-    const res = await this.nexus.event(ek)
+    const res = await this.nexus.event(this.nexusKeyFor(ek))
     const parsed = nexusEventSchema.safeParse(res.body)
     if (!parsed.success) throw new Error(`Nexus event response didn't match the expected shape: ${parsed.error.issues[0]?.message ?? ""}`)
     const data = parsed.data
@@ -386,7 +390,7 @@ export class Importer {
 
   async importPits(ek: string): Promise<number> {
     if (!this.nexus) return 0
-    const res = await this.nexus.pits(ek)
+    const res = await this.nexus.pits(this.nexusKeyFor(ek))
     const pits = parsePits(res.body)
     let changed = 0
     this.store.tx(
@@ -406,7 +410,7 @@ export class Importer {
 
   async importPitMap(ek: string): Promise<number> {
     if (!this.nexus) return 0
-    const res = await this.nexus.map(ek)
+    const res = await this.nexus.map(this.nexusKeyFor(ek))
     const map = parseNexusMap(res.body)
     if (!map) throw new Error("Nexus map has no pits the server could read")
     const teamsByPit = new Map<string, number>()

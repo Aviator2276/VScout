@@ -133,6 +133,27 @@ describe("TBA / Statbotics / Nexus imports", () => {
     expect(svg.body).toContain(">254<")
   })
 
+  it("asks Nexus for the mapped key when Nexus names the event differently", async () => {
+    const NK = "2026nexus1"
+    const h2 = await harness({ NEXUS_EVENT_KEYS: { [EK]: NK } }, { event: false })
+    try {
+      const u = h2.upstream.routes
+      for (const [url, body] of h.upstream.routes) if (!url.startsWith(NEXUS)) u.set(url, body)
+      u.set(`${NEXUS}/event/${NK}/pits`, nexusPits)
+      u.set(`${NEXUS}/event/${NK}/map`, nexusMap)
+      u.set(`${NEXUS}/event/${NK}`, nexusEvent(h2.clock.now() - 10_000, h2.clock.now() + 8 * 60_000))
+      const r = await h2.req({ method: "POST", url: "/api/v1/admin/events", as: h2.admin, body: { eventKey: EK } })
+      expect(r.status).toBe(201)
+      const map = await h2.req({ method: "GET", url: `/api/v1/events/${EK}/pit-map`, as: await h2.user("sam") })
+      expect(map.status).toBe(200)
+      expect(map.body.pits).toHaveLength(6)
+      expect(h2.s.store.live("eventTeam", `${EK}_254`)).toMatchObject({ pitLocation: "A1" })
+      expect(h2.s.store.live("match", `${EK}_qm2`)).toMatchObject({ nexusStatus: "Now queuing" })
+    } finally {
+      await h2.close()
+    }
+  })
+
   it("creates a manual event when TBA doesn't have one", async () => {
     const r = await h.req({ method: "POST", url: "/api/v1/admin/events", as: h.admin, body: { eventKey: "2026scrim", name: "Scrimmage", startDate: "2026-05-01", endDate: "2026-05-01" } })
     expect(r.status).toBe(201)

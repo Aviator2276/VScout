@@ -72,6 +72,8 @@ const envSchema = z.object({
 
   TBA_API_KEY: z.string().optional(),
   NEXUS_API_KEY: z.string().optional(),
+  /** TBA event key → Nexus event key, for events Nexus names differently, e.g. {"2026gagr":"2026gagai1"} */
+  NEXUS_EVENT_KEYS: json(z.record(z.string(), z.string()), {}),
   STATBOTICS_ENABLED: bool(true),
   IMPORTS_ENABLED: bool(true),
   /** events to track on first start (comma list); admins add more with POST /admin/events */
