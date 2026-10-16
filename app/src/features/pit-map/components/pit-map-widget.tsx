@@ -27,12 +27,13 @@ export function PitMapWidget({ eventKey }: WidgetProps) {
         <PitMapStates state={state} size="inline" />
       ) : (
         <figure className="flex h-full min-h-0 flex-col gap-1">
-          <div className="min-h-0 flex-1">
+          <div className="relative min-h-0 flex-1">
             <PitMapCanvas
               model={pitModel(state.map)}
               progress={progress}
               names={names}
               ourTeam={ourTeam}
+              className="absolute inset-0"
             />
           </div>
           {state.stale ? (

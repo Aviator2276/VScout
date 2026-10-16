@@ -187,7 +187,9 @@ export function PitMapExplorer({
           role="application"
           aria-roledescription="map"
           aria-label="Pit map. Drag to pan, pinch or use plus and minus to zoom."
-          className="size-full cursor-grab touch-none outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
+          // absolute, not size-full: Safari resolves a percentage height against the box's
+          // aspect-ratio height and ignores its min-height, which cut the map off part way down
+          className="absolute inset-0 cursor-grab touch-none outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
           onClickCapture={(e) => {
             // a drag ends in a click on whatever is under the pointer: don't select it
             if (consumeDrag()) e.stopPropagation()

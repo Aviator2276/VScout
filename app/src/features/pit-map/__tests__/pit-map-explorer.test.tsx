@@ -169,6 +169,8 @@ describe("Pit map explorer (features/pit-map.md)", () => {
     await waitFor(() => expect(zoom).toHaveTextContent("100%"))
     await user.click(screen.getByRole("button", { name: "Zoom Out" }))
     await waitFor(() => expect(zoom).toHaveTextContent("67%"))
+    // the map layer fills its box by position, not a percentage height (Safari cut it off)
+    expect(screen.getByRole("application")).toHaveClass("absolute", "inset-0")
     // the controls sit outside the map, so they never cover a pit
     expect(
       screen
