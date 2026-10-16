@@ -14,7 +14,6 @@ import {
   ZoomIn,
   ZoomOut,
 } from "@/components/icons/icon"
-import { Glass } from "@/components/surfaces/glass"
 import { cn } from "@/lib/utils"
 import type { WirePitMap } from "@/lib/contracts/pit-map"
 import { usePanZoom } from "../hooks/use-pan-zoom"
@@ -38,8 +37,6 @@ const FILTERS = [
 
 /** how far a search or deep link zooms in, relative to the fitted map */
 const FOCUS_ZOOM = 3
-/** the zoom pill's height plus its inset */
-const CONTROLS_H = 60
 
 export interface PitMapExplorerProps {
   map: WirePitMap
@@ -81,7 +78,7 @@ export function PitMapExplorer({
   /** a pit the user tapped or picked; cleared by a new search */
   const [picked, setPicked] = useState<string | null>(null)
 
-  const { attach, t, size, animating, set, zoomBy, consumeDrag } = usePanZoom(
+  const { attach, t, size, set, zoomBy, consumeDrag } = usePanZoom(
     useCallback(
       (vp: { w: number; h: number }) => {
         const k = vp.w ? fitTransform(box, vp).k : 1
@@ -90,12 +87,8 @@ export function PitMapExplorer({
       [box]
     )
   )
-  // fit above the floating zoom controls so they never cover a pit
   const fit = useMemo(
-    () =>
-      size.w
-        ? fitTransform(box, { w: size.w, h: Math.max(size.h - CONTROLS_H, 1) })
-        : null,
+    () => (size.w ? fitTransform(box, size) : null),
     [box, size]
   )
   const fitK = fit?.k ?? 1
@@ -209,13 +202,18 @@ export function PitMapExplorer({
             selected={selected}
             filter={filter}
             transform={fit ? t : undefined}
-            animating={animating}
             onSelect={(s) => setPicked(slotKey(s))}
           />
         </div>
-        <Glass
-          shape="pill"
-          className="absolute end-2 bottom-2 flex items-center gap-0.5 p-1"
+      </div>
+
+      {/* under the map, never over it: floating controls covered the bottom pits on phones */}
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <Legend counts={counts} />
+        <div
+          role="toolbar"
+          aria-label="Map zoom"
+          className="ms-auto flex items-center gap-0.5 rounded-full bg-muted p-0.5"
         >
           <MapButton label="Zoom Out" onPress={() => zoomBy(1 / 1.5)}>
             <ZoomOut aria-hidden size={20} />
@@ -236,10 +234,8 @@ export function PitMapExplorer({
           >
             <Scan aria-hidden size={20} />
           </MapButton>
-        </Glass>
+        </div>
       </div>
-
-      <Legend counts={counts} />
 
       {selectedSlot && selectedSlot.teamNumber !== null ? (
         <SelectedPit

@@ -62,7 +62,8 @@ export interface PitMapCanvasProps {
   filter?: PitFilter
   /** pan/zoom; without it the drawing fits its box (the widget) */
   transform?: ViewTransform
-  animating?: boolean
+  /** one team's pit stands out and the rest dim (the team page) */
+  spotlight?: number | null
   /** makes team pits buttons */
   onSelect?: (slot: PitSlot) => void
   className?: string
@@ -77,7 +78,7 @@ export const PitMapCanvas = memo(function Canvas({
   selected = null,
   filter = "all",
   transform,
-  animating = false,
+  spotlight = null,
   onSelect,
   className,
 }: PitMapCanvasProps) {
@@ -87,7 +88,8 @@ export const PitMapCanvas = memo(function Canvas({
     ...model.walls,
     ...model.labels.filter((l) => l.w > 0),
   ]) ?? { x: 0, y: 0, w: model.width, h: model.height }
-  const pad = 8
+  // fit mode: keep pits clear of the box's rounded corners
+  const pad = Math.max(8, Math.max(all.w, all.h) * 0.03)
   const interactive = !!onSelect
   const counts = { done: 0, partial: 0, todo: 0 }
   for (const s of model.slots) {
@@ -107,19 +109,16 @@ export const PitMapCanvas = memo(function Canvas({
       aria-label={
         interactive
           ? "Pit map"
-          : `Pit map: ${counts.done} done, ${counts.partial} partly done, ${counts.todo} to do${ourTeam && model.slots.some((s) => s.teamNumber === ourTeam) ? ". Our pit is highlighted." : ""}`
+          : spotlight !== null
+            ? `Pit map with team ${spotlight}’s pit highlighted`
+            : `Pit map: ${counts.done} done, ${counts.partial} partly done, ${counts.todo} to do${ourTeam && model.slots.some((s) => s.teamNumber === ourTeam) ? ". Our pit is highlighted." : ""}`
       }
     >
+      {/* the SVG attribute, not a CSS transform: Safari clips and blurs CSS-transformed SVG groups */}
       <g
-        style={
+        transform={
           transform
-            ? {
-                transform: `translate(${transform.x}px, ${transform.y}px) scale(${transform.k})`,
-                transformOrigin: "0 0",
-                transition: animating
-                  ? "transform 250ms cubic-bezier(0.32, 0.72, 0, 1)"
-                  : undefined,
-              }
+            ? `translate(${transform.x} ${transform.y}) scale(${transform.k})`
             : undefined
         }
       >
@@ -171,9 +170,16 @@ export const PitMapCanvas = memo(function Canvas({
               s.teamNumber !== null && progress.photographed.has(s.teamNumber)
             }
             ours={s.teamNumber !== null && s.teamNumber === ourTeam}
-            highlighted={s.teamNumber !== null && s.teamNumber === highlight}
+            highlighted={
+              s.teamNumber !== null &&
+              (s.teamNumber === highlight || s.teamNumber === spotlight)
+            }
             selected={!!s.address && s.address === selected}
-            dim={dimmed(pitStatus(s.teamNumber, progress), filter)}
+            dim={
+              spotlight !== null
+                ? s.teamNumber !== spotlight
+                : dimmed(pitStatus(s.teamNumber, progress), filter)
+            }
             label={pitLabel(s, progress, names)}
             onSelect={onSelect}
           />

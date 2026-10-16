@@ -1,10 +1,12 @@
-import { render, screen, within } from "@testing-library/react"
+import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { App } from "konsta/react"
 import { useState } from "react"
 import { beforeAll, describe, expect, it, vi } from "vitest"
 import type { WirePitMap } from "@/lib/contracts/pit-map"
+import { PitMapCanvas } from "../components/pit-map-canvas"
 import { PitMapExplorer } from "../components/pit-map-explorer"
+import { pitModel } from "../utils/pit-map-model"
 import type { PitFilter } from "../utils/pit-map-model"
 
 beforeAll(() => {
@@ -16,6 +18,13 @@ beforeAll(() => {
       disconnect() {}
     }
   )
+  // Reduce Motion: zoom changes land at once instead of animating (deterministic under load)
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query.includes("prefers-reduced-motion"),
+    media: query,
+    addEventListener() {},
+    removeEventListener() {},
+  }))
 })
 
 const map: WirePitMap = {
@@ -155,9 +164,40 @@ describe("Pit map explorer (features/pit-map.md)", () => {
     const zoom = screen.getByRole("status", { name: "Zoom" })
     expect(zoom).toHaveTextContent("100%")
     await user.click(screen.getByRole("button", { name: "Zoom In" }))
-    expect(zoom).toHaveTextContent("150%")
+    await waitFor(() => expect(zoom).toHaveTextContent("150%"))
     await user.click(screen.getByRole("button", { name: "Zoom Out" }))
+    await waitFor(() => expect(zoom).toHaveTextContent("100%"))
     await user.click(screen.getByRole("button", { name: "Zoom Out" }))
-    expect(zoom).toHaveTextContent("67%")
+    await waitFor(() => expect(zoom).toHaveTextContent("67%"))
+    // the controls sit outside the map, so they never cover a pit
+    expect(
+      screen
+        .getByRole("application")
+        .contains(screen.getByRole("toolbar", { name: "Map zoom" }))
+    ).toBe(false)
+  })
+})
+
+describe('Team page pit map (features/pit-map.md "Team page")', () => {
+  it("outlines one team's pit and dims the rest", () => {
+    const { container } = render(
+      <PitMapCanvas
+        model={pitModel(map)}
+        progress={progress}
+        names={names}
+        ourTeam={null}
+        spotlight={1678}
+      />
+    )
+    expect(
+      screen.getByRole("img", {
+        name: "Pit map with team 1678’s pit highlighted",
+      })
+    ).toBeInTheDocument()
+    const pits = [...container.querySelectorAll("g.transition-opacity")]
+    const dim = pits.filter((g) => g.classList.contains("opacity-25"))
+    expect(pits).toHaveLength(4)
+    expect(dim).toHaveLength(3)
+    expect(pits.find((g) => !dim.includes(g))?.textContent).toContain("1678")
   })
 })

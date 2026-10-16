@@ -23,6 +23,7 @@ import {
   TeamMatches,
   TeamNotes,
 } from "@/features/teams/components/team-detail-view"
+import { TeamPitMap } from "@/features/pit-map/components/team-pit-map"
 import { TeamOverview } from "@/features/teams/components/team-overview"
 import { TEAM_VIEWS } from "@/features/teams/types/team-views"
 import type { TeamViewKey } from "@/features/teams/types/team-views"
@@ -208,6 +209,13 @@ function Overview({
       notes={useNotes({ eventKey, teamNumber })}
       onAllNotes={onAllNotes}
       pitMapHref={`/teams/pit-map?team=${teamNumber}`}
+      pitMap={
+        <TeamPitMap
+          eventKey={eventKey}
+          teamNumber={teamNumber}
+          href={`/teams/pit-map?team=${teamNumber}`}
+        />
+      }
       robotActions={
         canScout ? (
           <>

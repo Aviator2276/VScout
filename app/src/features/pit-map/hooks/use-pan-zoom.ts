@@ -22,8 +22,6 @@ export interface PanZoom {
   t: ViewTransform
   /** the viewport's size; 0×0 until measured */
   size: { w: number; h: number }
-  /** true while a programmatic move animates (the drawing adds a transition) */
-  animating: boolean
   set: (t: ViewTransform, animate?: boolean) => void
   /** zoom by `factor` around the viewport center */
   zoomBy: (factor: number) => void
@@ -39,7 +37,6 @@ export function usePanZoom(
   const [el, setEl] = useState<HTMLElement | null>(null)
   const [t, setT] = useState<ViewTransform>({ k: 1, x: 0, y: 0 })
   const [size, setSize] = useState({ w: 0, h: 0 })
-  const [animating, setAnimating] = useState(false)
   const tRef = useRef(t)
   const limitsRef = useRef(limitsFor({ w: 0, h: 0 }))
   useEffect(() => {
@@ -49,20 +46,35 @@ export function usePanZoom(
     limitsRef.current = limitsFor(size)
   }, [limitsFor, size])
   const dragged = useRef(false)
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const frame = useRef(0)
 
+  // programmatic moves tween in script (a CSS transition on an SVG group clips in Safari)
   const set = useCallback(
     (next: ViewTransform, animate = false) => {
-      clearTimeout(timer.current)
-      const on = animate && !reduced
-      setAnimating(on)
-      if (on)
-        timer.current = setTimeout(() => setAnimating(false), ANIMATION_MS)
-      setT(next)
+      cancelAnimationFrame(frame.current)
+      if (!animate || reduced) {
+        setT(next)
+        return
+      }
+      const from = tRef.current
+      const start = performance.now()
+      const step = (now: number) => {
+        const p = Math.min(1, (now - start) / ANIMATION_MS)
+        const e = 1 - (1 - p) ** 3
+        // scale eases geometrically so zooming feels even
+        const k = from.k * (next.k / from.k) ** e
+        setT({
+          k,
+          x: from.x + (next.x - from.x) * e,
+          y: from.y + (next.y - from.y) * e,
+        })
+        if (p < 1) frame.current = requestAnimationFrame(step)
+      }
+      frame.current = requestAnimationFrame(step)
     },
     [reduced]
   )
-  useEffect(() => () => clearTimeout(timer.current), [])
+  useEffect(() => () => cancelAnimationFrame(frame.current), [])
 
   const zoomBy = useCallback(
     (factor: number) =>
@@ -103,6 +115,7 @@ export function usePanZoom(
     }
     const onDown = (e: PointerEvent) => {
       if (e.pointerType === "mouse" && e.button !== 0) return
+      cancelAnimationFrame(frame.current)
       if (pointers.size === 0) {
         dragged.current = false
         travel = 0
@@ -163,6 +176,7 @@ export function usePanZoom(
     }
     const onWheel = (e: WheelEvent) => {
       e.preventDefault()
+      cancelAnimationFrame(frame.current)
       // trackpad pinch arrives as ctrl+wheel with small deltas
       const speed = e.ctrlKey ? 0.01 : 0.002
       const unit = e.deltaMode === 1 ? 16 : 1
@@ -215,7 +229,7 @@ export function usePanZoom(
     return was
   }, [])
 
-  return { attach: setEl, t, size, animating, set, zoomBy, consumeDrag }
+  return { attach: setEl, t, size, set, zoomBy, consumeDrag }
 }
 
 function center(el: HTMLElement): Point {

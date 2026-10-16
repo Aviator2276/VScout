@@ -403,6 +403,7 @@ export function TeamOverview({
   onAllNotes,
   robotActions,
   pitMapHref,
+  pitMap,
 }: {
   game: GameDefinition
   team: TeamDetail
@@ -422,6 +423,8 @@ export function TeamOverview({
   robotActions?: ReactNode
   /** the Pit row opens the pit map centered on this team */
   pitMapHref?: string
+  /** the team's pit on the event map, composed by the route */
+  pitMap?: ReactNode
 }) {
   const externals = game.teamListColumns.flatMap((c) => {
     if (!("external" in c.source)) return []
@@ -491,6 +494,7 @@ export function TeamOverview({
           ))}
         </List.Section>
       ) : null}
+      {pitMap}
       {externals.length > 0 ? (
         <List.Section title="External">
           {externals.map((e) => (
