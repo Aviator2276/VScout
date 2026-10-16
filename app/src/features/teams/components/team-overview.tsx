@@ -402,6 +402,7 @@ export function TeamOverview({
   notes,
   onAllNotes,
   robotActions,
+  pitMapHref,
 }: {
   game: GameDefinition
   team: TeamDetail
@@ -419,6 +420,8 @@ export function TeamOverview({
   onAllNotes: () => void
   /** Pit Scout / Post-Scout rows for scouters, composed by the route */
   robotActions?: ReactNode
+  /** the Pit row opens the pit map centered on this team */
+  pitMapHref?: string
 }) {
   const externals = game.teamListColumns.flatMap((c) => {
     if (!("external" in c.source)) return []
@@ -437,7 +440,9 @@ export function TeamOverview({
     team.rankingPoints !== null
       ? { title: "Ranking Points", detail: String(team.rankingPoints) }
       : null,
-    team.pitLocation ? { title: "Pit", detail: team.pitLocation } : null,
+    team.pitLocation
+      ? { title: "Pit", detail: team.pitLocation, href: pitMapHref }
+      : null,
   ].filter((r) => r !== null)
   return (
     <div>
@@ -477,7 +482,12 @@ export function TeamOverview({
       {event.length > 0 ? (
         <List.Section title="Event">
           {event.map((r) => (
-            <List.Row key={r.title} title={r.title} detail={r.detail} />
+            <List.Row
+              key={r.title}
+              title={r.title}
+              detail={r.detail}
+              {...("href" in r && r.href ? { href: r.href } : {})}
+            />
           ))}
         </List.Section>
       ) : null}

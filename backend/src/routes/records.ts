@@ -112,6 +112,7 @@ export async function recordRoutes(api: FastifyInstance, ctx: Ctx) {
       width: map.width,
       height: map.height,
       pits: map.pits,
+      ...(map.layout ? { layout: map.layout } : {}),
     }
   })
 

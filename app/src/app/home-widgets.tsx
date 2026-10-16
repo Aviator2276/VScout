@@ -7,10 +7,7 @@ import type { Placed } from "@/components/grid/grid-engine"
 import { WidgetCard } from "@/components/grid/widget-card"
 import { widgetMeta } from "@/config/widget-catalog"
 import { LiveAllianceWidget } from "@/features/alliance-selection/components/widgets"
-import {
-  ClockWidget,
-  PitMapWidget,
-} from "@/features/home-widgets/components/widgets"
+import { ClockWidget } from "@/features/home-widgets/components/widgets"
 import {
   OurNextMatchWidget,
   WatchedTeamsWidget,
@@ -20,6 +17,7 @@ import {
   RecentMessagesWidget,
 } from "@/features/messages/components/widgets"
 import { FollowedPicklistWidget } from "@/features/picklists/components/widgets"
+import { PitMapWidget } from "@/features/pit-map/components/pit-map-widget"
 import {
   CoverageOverviewWidget,
   MyCoverageWidget,

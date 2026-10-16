@@ -207,6 +207,7 @@ function Overview({
       post={useTeamPost(eventKey, teamNumber)}
       notes={useNotes({ eventKey, teamNumber })}
       onAllNotes={onAllNotes}
+      pitMapHref={`/teams/pit-map?team=${teamNumber}`}
       robotActions={
         canScout ? (
           <>

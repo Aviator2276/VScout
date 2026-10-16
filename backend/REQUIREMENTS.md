@@ -477,8 +477,12 @@ says the server can't make demo events.
 - `GET /channels/{channelId}/messages?before=<iso>&limit=100` → older chat history on demand (the app
   keeps 14 days locally). Same visibility rules as the change log. Guests → `403 role_required`.
 - `GET /events/{eventKey}/admin/audit?before=&limit=` (admin) → moderation history.
-- `GET /events/{eventKey}/pit-map` → `{ rev, imageUrl, pits: [{ teamNumber, x, y, w, h }] }` with
-  `ETag` / `If-None-Match`. It MAY instead be a `pitMap` entity in the change log (preferred).
+- `GET /events/{eventKey}/pit-map` → `{ rev, imageUrl, width?, height?, pits: [{ teamNumber, address?, x, y, w, h }], layout? }`
+  with `ETag` / `If-None-Match`. It MAY instead be a `pitMap` entity in the change log (preferred).
+  `layout` (SHOULD) carries the shapes so the app can draw a themed map with per-pit status:
+  `slots` (every pit: `address`, box, `teamNumber` or null), `areas` (box + `label`), `labels`
+  (box + `text`), `walls` (box), `arrows` (box + `angle`), all top-left boxes in the image's pixel
+  space. Nexus map shapes are centered on their `position`. Shape: http-api-contract §5.3.
 
 ---
 

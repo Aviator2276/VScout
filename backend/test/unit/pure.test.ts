@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import { aclFor, isAllowed, topicMatches } from "../../src/auth/acl.js"
 import { lostTargets, targetsFor, topicFor } from "../../src/domain/routing.js"
 import { mapNexusStatus, matchKeyForLabel, parsePits } from "../../src/imports/nexus.js"
-import { parseNexusMap, renderSvg } from "../../src/imports/pit-map.js"
+import { layoutOf, parseNexusMap, renderSvg } from "../../src/imports/pit-map.js"
 import { mapEvent, mapMatch, mapRankings } from "../../src/imports/tba.js"
 import { compareSemver } from "../../src/lib/semver.js"
 import { uuidv7 } from "../../src/lib/ids.js"
@@ -117,6 +117,38 @@ describe("Nexus mapping", () => {
     expect(svg).toContain(">254<")
     expect(svg).not.toContain("<b>")
     expect(parseNexusMap({ pits: {} })).toBeNull()
+  })
+
+  it("reads Nexus positions as centers and keeps walls, arrows, labels and printed teams", () => {
+    // the real shape: a 100×100 pit centered at (50, 787) starts at x 0
+    const map = parseNexusMap({
+      size: { x: 1700, y: 1037 },
+      pits: {
+        A1: { position: { x: 50, y: 787 }, size: { x: 100, y: 100 }, team: "2974" },
+        A2: { position: { x: 150, y: 787 }, size: { x: 100, y: 100 }, team: null },
+      },
+      areas: { a0: { label: "Inspection", position: { x: 300, y: 787 }, size: { x: 200, y: 100 } } },
+      labels: { l0: { label: "Field", position: { x: 700, y: 363 }, size: { x: 300, y: 300 } } },
+      walls: { w0: { position: { x: 100, y: 700 }, size: { x: 200, y: 4 } } },
+      arrows: { r0: { type: "arrow", angle: 90, position: { x: 500, y: 787 }, size: { x: 40, y: 40 } } },
+    })!
+    const a1 = map.pits.get("A1")!
+    const a2 = map.pits.get("A2")!
+    expect(a2.x - a1.x).toBe(100)
+    // the area (200 wide) is centered 250 right of A1's center: its left edge is 200 past A1's
+    // (250 + 50 − 100); read as top-left it would be 250
+    expect(map.areas[0]!.x - a1.x).toBe(200)
+    expect(map.labels[0]).toMatchObject({ text: "Field", w: 300, h: 300 })
+    expect(map.walls).toHaveLength(1)
+    expect(map.arrows[0]).toMatchObject({ angle: 90, w: 40 })
+    expect(map.pitTeams.get("A1")).toBe(2974)
+    expect(map.pitTeams.has("A2")).toBe(false)
+    const layout = layoutOf(map, new Map([["A1", 2974]]))
+    expect(layout.slots).toEqual([
+      expect.objectContaining({ address: "A1", teamNumber: 2974, w: 100 }),
+      expect.objectContaining({ address: "A2", teamNumber: null }),
+    ])
+    expect(layout.areas[0]).toMatchObject({ label: "Inspection", w: 200, h: 100 })
   })
 })
 

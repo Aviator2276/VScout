@@ -13,7 +13,8 @@ import { contentHash } from "../lib/json.js"
 import type { CachedFetcher } from "./http-cache.js"
 import { SourceError } from "./http-cache.js"
 import { NexusClient, mapNexusStatus, matchKeyForLabel, nexusEventSchema, nexusMatchPart, parsePits } from "./nexus.js"
-import { parseNexusMap, renderSvg } from "./pit-map.js"
+import { layoutOf, parseNexusMap, renderSvg } from "./pit-map.js"
+import type { PitMapLayout } from "./pit-map.js"
 import { TbaClient, mapEvent, mapMatch, mapRankings, mapTeam } from "./tba.js"
 
 export const STATBOTICS_BASE = "https://api.statbotics.io/v3"
@@ -42,7 +43,9 @@ export interface PitMapView {
   rev: number
   width: number
   height: number
-  pits: Array<{ teamNumber: number; x: number; y: number; w: number; h: number }>
+  pits: Array<{ teamNumber: number; address: string; x: number; y: number; w: number; h: number }>
+  /** absent on maps stored before the layout existed (re-import fills it) */
+  layout?: PitMapLayout
   svg: string
 }
 
@@ -413,20 +416,22 @@ export class Importer {
     const res = await this.nexus.map(this.nexusKeyFor(ek))
     const map = parseNexusMap(res.body)
     if (!map) throw new Error("Nexus map has no pits the server could read")
-    const teamsByPit = new Map<string, number>()
+    // the pits endpoint (by event team) wins over the team Nexus printed on the map
+    const teamsByPit = new Map(map.pitTeams)
     for (const et of this.store.listLive("eventTeam", ek))
       if (typeof et.pitLocation === "string") teamsByPit.set(et.pitLocation, Number(et.teamNumber))
     const pits = [...map.pits]
       .flatMap(([addr, r]) => {
         const team = teamsByPit.get(addr)
-        return team ? [{ teamNumber: team, x: r.x, y: r.y, w: r.w, h: r.h }] : []
+        return team ? [{ teamNumber: team, address: addr, x: r.x, y: r.y, w: r.w, h: r.h }] : []
       })
       .slice(0, 200)
     const svg = renderSvg(map, teamsByPit)
-    const hash = contentHash({ svg, pits })
+    const layout = layoutOf(map, teamsByPit)
+    const hash = contentHash({ svg, pits, layout })
     const prev = this.pitMap(ek)
     if (prev && prev.hash === hash) return 0
-    const view = { rev: (prev?.rev ?? 0) + 1, hash, width: map.width, height: map.height, pits, svg }
+    const view = { rev: (prev?.rev ?? 0) + 1, hash, width: map.width, height: map.height, pits, layout, svg }
     this.db.setMeta(`pitmap:${ek}`, JSON.stringify(view))
     return 1
   }

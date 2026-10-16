@@ -5,6 +5,8 @@ import {
 } from "@tanstack/react-router"
 import { useCallback, useEffect, useMemo } from "react"
 import { TabRootActions, TabRootLeading } from "@/app/tab-root-actions"
+import { ToolbarButton } from "@/components/controls/toolbar-button"
+import { MapIcon } from "@/components/icons/icon"
 import { StackPage } from "@/components/layout/stack-page"
 import { activeGame } from "@/config/game"
 import { useEventTeams } from "@/features/teams/api/get-teams"
@@ -101,12 +103,20 @@ function TeamsTab() {
         watched={watched}
         canScout={canScout}
         searchActions={
-          <TeamsToolbar
-            game={activeGame}
-            search={search}
-            onSearchChange={onSearchChange}
-            canScout={canScout}
-          />
+          <>
+            <ToolbarButton
+              label="Pit Map"
+              onClick={() => void navigate({ to: "/teams/pit-map" })}
+            >
+              <MapIcon aria-hidden size={18} />
+            </ToolbarButton>
+            <TeamsToolbar
+              game={activeGame}
+              search={search}
+              onSearchChange={onSearchChange}
+              canScout={canScout}
+            />
+          </>
         }
         onToggleWatch={(n: number) => void toggle(n)}
         onPitScout={(n: number) =>

@@ -13,8 +13,13 @@ export interface ParsedMap {
   width: number
   height: number
   pits: Map<string, Rect>
+  /** the team Nexus printed in a pit, by address (the pits endpoint wins where both exist) */
+  pitTeams: Map<string, number>
   areas: Array<Rect & { label?: string }>
-  labels: Array<{ x: number; y: number; text: string }>
+  /** text in a box (w/h 0 = anchored at a point, as older shapes give) */
+  labels: Array<Rect & { text: string }>
+  walls: Rect[]
+  arrows: Array<Rect & { angle: number }>
 }
 
 const num = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined)
@@ -24,11 +29,17 @@ function rectOf(v: unknown): Rect | null {
   const o = v as Record<string, unknown>
   const pos = (o.position ?? o.pos ?? o) as Record<string, unknown>
   const size = (o.size ?? o.dimensions ?? o) as Record<string, unknown>
-  const x = num(pos.x) ?? num(pos.left)
-  const y = num(pos.y) ?? num(pos.top)
+  let x = num(pos.x) ?? num(pos.left)
+  let y = num(pos.y) ?? num(pos.top)
   const w = num(size.width) ?? num(size.w) ?? (o.size ? num(size.x) : undefined)
   const h = num(size.height) ?? num(size.h) ?? (o.size ? num(size.y) : undefined)
   if (x === undefined || y === undefined || !w || !h || w <= 0 || h <= 0) return null
+  // Nexus's `{ position, size }` shapes are centered on `position` (a 1700×1037 map holds pits
+  // whose positions run 50…1650 with a size of 100); flat `{ x, y, width, height }` is top-left
+  if (o.position && o.size) {
+    x -= w / 2
+    y -= h / 2
+  }
   return { x, y, w, h }
 }
 
@@ -49,9 +60,13 @@ export function parseNexusMap(body: unknown): ParsedMap | null {
   if (!body || typeof body !== "object") return null
   const b = body as Record<string, unknown>
   const pits = new Map<string, Rect>()
+  const pitTeams = new Map<string, number>()
   for (const [addr, v] of entries(b.pits, ["address", "label", "name", "id"])) {
     const r = rectOf(v)
-    if (r) pits.set(addr, r)
+    if (!r) continue
+    pits.set(addr, r)
+    const team = Number((v as Record<string, unknown>).team)
+    if (Number.isInteger(team) && team > 0) pitTeams.set(addr, team)
   }
   if (!pits.size) return null
   const areas: ParsedMap["areas"] = []
@@ -63,17 +78,32 @@ export function parseNexusMap(body: unknown): ParsedMap | null {
   const labels: ParsedMap["labels"] = []
   for (const [text, v] of entries(b.labels, ["text", "label", "name"])) {
     const o = v as Record<string, unknown>
+    const t = typeof o?.text === "string" ? o.text : typeof o?.label === "string" ? o.label : text
+    const r = rectOf(v)
+    if (r) {
+      labels.push({ ...r, text: t })
+      continue
+    }
     const pos = (o?.position ?? o) as Record<string, unknown>
     const x = num(pos?.x)
     const y = num(pos?.y)
-    const t = typeof o?.text === "string" ? o.text : typeof o?.label === "string" ? o.label : text
-    if (x !== undefined && y !== undefined) labels.push({ x, y, text: t })
+    if (x !== undefined && y !== undefined) labels.push({ x, y, w: 0, h: 0, text: t })
+  }
+  const walls: Rect[] = []
+  for (const [, v] of entries(b.walls, ["id"])) {
+    const r = rectOf(v)
+    if (r) walls.push(r)
+  }
+  const arrows: ParsedMap["arrows"] = []
+  for (const [, v] of entries(b.arrows, ["id"])) {
+    const r = rectOf(v)
+    if (r) arrows.push({ ...r, angle: num((v as Record<string, unknown>).angle) ?? 0 })
   }
 
   // normalize into a positive coordinate space with a margin
-  const all = [...pits.values(), ...areas]
-  const minX = Math.min(...all.map((r) => r.x), ...labels.map((l) => l.x))
-  const minY = Math.min(...all.map((r) => r.y), ...labels.map((l) => l.y))
+  const all: Rect[] = [...pits.values(), ...areas, ...labels, ...walls, ...arrows]
+  const minX = Math.min(...all.map((r) => r.x))
+  const minY = Math.min(...all.map((r) => r.y))
   const margin = 20
   const dx = margin - minX
   const dy = margin - minY
@@ -81,13 +111,33 @@ export function parseNexusMap(body: unknown): ParsedMap | null {
     r.x += dx
     r.y += dy
   }
-  for (const l of labels) {
-    l.x += dx
-    l.y += dy
+  // a point label needs room for its text
+  const right = (r: Rect) => r.x + (r.w || 40)
+  const bottom = (r: Rect) => r.y + (r.h || 20)
+  const width = Math.ceil(Math.max(...all.map(right)) + margin)
+  const height = Math.ceil(Math.max(...all.map(bottom)) + margin)
+  return { width, height, pits, pitTeams, areas, labels, walls, arrows }
+}
+
+/** The structured layout the app draws itself (themed, per-pit status); same space as the SVG. */
+export interface PitMapLayout {
+  slots: Array<Rect & { address: string; teamNumber: number | null }>
+  areas: Array<Rect & { label: string }>
+  labels: Array<Rect & { text: string }>
+  walls: Rect[]
+  arrows: Array<Rect & { angle: number }>
+}
+
+const rr = (r: Rect): Rect => ({ x: r2(r.x), y: r2(r.y), w: r2(r.w), h: r2(r.h) })
+
+export function layoutOf(map: ParsedMap, teamsByPit: Map<string, number>): PitMapLayout {
+  return {
+    slots: [...map.pits].map(([address, r]) => ({ address, ...rr(r), teamNumber: teamsByPit.get(address) ?? null })),
+    areas: map.areas.map((a) => ({ ...rr(a), label: a.label ?? "" })),
+    labels: map.labels.map((l) => ({ ...rr(l), text: l.text })),
+    walls: map.walls.map(rr),
+    arrows: map.arrows.map((a) => ({ ...rr(a), angle: a.angle })),
   }
-  const width = Math.ceil(Math.max(...all.map((r) => r.x + r.w), ...labels.map((l) => l.x + 40)) + margin)
-  const height = Math.ceil(Math.max(...all.map((r) => r.y + r.h), ...labels.map((l) => l.y + 20)) + margin)
-  return { width, height, pits, areas, labels }
 }
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
@@ -115,8 +165,14 @@ export function renderSvg(map: ParsedMap, teamsByPit: Map<string, number>): stri
       `<text x="${r2(p.x + p.w / 2)}" y="${r2(p.y + p.h / 2)}" font-size="${r2(size)}" text-anchor="middle" dominant-baseline="central" fill="#0f172a">${esc(team ? String(team) : addr)}</text>`
     )
   }
+  for (const w of map.walls)
+    parts.push(`<rect x="${r2(w.x)}" y="${r2(w.y)}" width="${r2(w.w)}" height="${r2(w.h)}" fill="#94a3b8"/>`)
   for (const l of map.labels)
-    parts.push(`<text x="${r2(l.x)}" y="${r2(l.y)}" font-size="14" fill="#334155">${esc(l.text)}</text>`)
+    parts.push(
+      l.w
+        ? `<text x="${r2(l.x + l.w / 2)}" y="${r2(l.y + l.h / 2)}" font-size="${r2(Math.max(10, Math.min(l.w, l.h) * 0.15))}" text-anchor="middle" dominant-baseline="central" fill="#334155">${esc(l.text)}</text>`
+        : `<text x="${r2(l.x)}" y="${r2(l.y)}" font-size="14" fill="#334155">${esc(l.text)}</text>`
+    )
   parts.push("</svg>")
   return parts.join("")
 }

@@ -44,6 +44,7 @@ import { Route as AuthedEventTabsSettingsScoutingRouteImport } from './routes/_a
 import { Route as AuthedEventTabsSettingsStorageRouteImport } from './routes/_authed/_event/_tabs/settings/storage'
 import { Route as AuthedEventTabsTeamsIndexRouteImport } from './routes/_authed/_event/_tabs/teams/index'
 import { Route as AuthedEventTabsTeamsTeamNumberRouteImport } from './routes/_authed/_event/_tabs/teams/$teamNumber'
+import { Route as AuthedEventTabsTeamsPitMapRouteImport } from './routes/_authed/_event/_tabs/teams/pit-map'
 import { Route as AuthedEventScoutingPitTeamNumberRouteImport } from './routes/_authed/_event/scouting/pit/$teamNumber'
 import { Route as AuthedEventScoutingPostTeamNumberRouteImport } from './routes/_authed/_event/scouting/post/$teamNumber'
 import { Route as AuthedEventTabsScoutMessagesIndexRouteImport } from './routes/_authed/_event/_tabs/scout/messages/index'
@@ -269,6 +270,12 @@ const AuthedEventTabsTeamsTeamNumberRoute =
     path: '/teams/$teamNumber',
     getParentRoute: () => AuthedEventTabsRoute,
   } as any)
+const AuthedEventTabsTeamsPitMapRoute =
+  AuthedEventTabsTeamsPitMapRouteImport.update({
+    id: '/teams/pit-map',
+    path: '/teams/pit-map',
+    getParentRoute: () => AuthedEventTabsRoute,
+  } as any)
 const AuthedEventScoutingPitTeamNumberRoute =
   AuthedEventScoutingPitTeamNumberRouteImport.update({
     id: '/pit/$teamNumber',
@@ -448,6 +455,7 @@ export interface FileRoutesByFullPath {
   '/settings/scouting': typeof AuthedEventTabsSettingsScoutingRoute
   '/settings/storage': typeof AuthedEventTabsSettingsStorageRoute
   '/teams/$teamNumber': typeof AuthedEventTabsTeamsTeamNumberRoute
+  '/teams/pit-map': typeof AuthedEventTabsTeamsPitMapRoute
   '/scouting/pit/$teamNumber': typeof AuthedEventScoutingPitTeamNumberRoute
   '/scouting/post/$teamNumber': typeof AuthedEventScoutingPostTeamNumberRoute
   '/matches/': typeof AuthedEventTabsMatchesIndexRoute
@@ -506,6 +514,7 @@ export interface FileRoutesByTo {
   '/settings/scouting': typeof AuthedEventTabsSettingsScoutingRoute
   '/settings/storage': typeof AuthedEventTabsSettingsStorageRoute
   '/teams/$teamNumber': typeof AuthedEventTabsTeamsTeamNumberRoute
+  '/teams/pit-map': typeof AuthedEventTabsTeamsPitMapRoute
   '/scouting/pit/$teamNumber': typeof AuthedEventScoutingPitTeamNumberRoute
   '/scouting/post/$teamNumber': typeof AuthedEventScoutingPostTeamNumberRoute
   '/matches': typeof AuthedEventTabsMatchesIndexRoute
@@ -569,6 +578,7 @@ export interface FileRoutesById {
   '/_authed/_event/_tabs/settings/scouting': typeof AuthedEventTabsSettingsScoutingRoute
   '/_authed/_event/_tabs/settings/storage': typeof AuthedEventTabsSettingsStorageRoute
   '/_authed/_event/_tabs/teams/$teamNumber': typeof AuthedEventTabsTeamsTeamNumberRoute
+  '/_authed/_event/_tabs/teams/pit-map': typeof AuthedEventTabsTeamsPitMapRoute
   '/_authed/_event/scouting/pit/$teamNumber': typeof AuthedEventScoutingPitTeamNumberRoute
   '/_authed/_event/scouting/post/$teamNumber': typeof AuthedEventScoutingPostTeamNumberRoute
   '/_authed/_event/_tabs/matches/': typeof AuthedEventTabsMatchesIndexRoute
@@ -630,6 +640,7 @@ export interface FileRouteTypes {
     | '/settings/scouting'
     | '/settings/storage'
     | '/teams/$teamNumber'
+    | '/teams/pit-map'
     | '/scouting/pit/$teamNumber'
     | '/scouting/post/$teamNumber'
     | '/matches/'
@@ -688,6 +699,7 @@ export interface FileRouteTypes {
     | '/settings/scouting'
     | '/settings/storage'
     | '/teams/$teamNumber'
+    | '/teams/pit-map'
     | '/scouting/pit/$teamNumber'
     | '/scouting/post/$teamNumber'
     | '/matches'
@@ -750,6 +762,7 @@ export interface FileRouteTypes {
     | '/_authed/_event/_tabs/settings/scouting'
     | '/_authed/_event/_tabs/settings/storage'
     | '/_authed/_event/_tabs/teams/$teamNumber'
+    | '/_authed/_event/_tabs/teams/pit-map'
     | '/_authed/_event/scouting/pit/$teamNumber'
     | '/_authed/_event/scouting/post/$teamNumber'
     | '/_authed/_event/_tabs/matches/'
@@ -1035,6 +1048,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedEventTabsTeamsTeamNumberRouteImport
       parentRoute: typeof AuthedEventTabsRoute
     }
+    '/_authed/_event/_tabs/teams/pit-map': {
+      id: '/_authed/_event/_tabs/teams/pit-map'
+      path: '/teams/pit-map'
+      fullPath: '/teams/pit-map'
+      preLoaderRoute: typeof AuthedEventTabsTeamsPitMapRouteImport
+      parentRoute: typeof AuthedEventTabsRoute
+    }
     '/_authed/_event/scouting/pit/$teamNumber': {
       id: '/_authed/_event/scouting/pit/$teamNumber'
       path: '/pit/$teamNumber'
@@ -1313,6 +1333,7 @@ interface AuthedEventTabsRouteChildren {
   AuthedEventTabsSettingsScoutingRoute: typeof AuthedEventTabsSettingsScoutingRoute
   AuthedEventTabsSettingsStorageRoute: typeof AuthedEventTabsSettingsStorageRoute
   AuthedEventTabsTeamsTeamNumberRoute: typeof AuthedEventTabsTeamsTeamNumberRoute
+  AuthedEventTabsTeamsPitMapRoute: typeof AuthedEventTabsTeamsPitMapRoute
   AuthedEventTabsMatchesIndexRoute: typeof AuthedEventTabsMatchesIndexRoute
   AuthedEventTabsMessagesIndexRoute: typeof AuthedEventTabsMessagesIndexRoute
   AuthedEventTabsScoutIndexRoute: typeof AuthedEventTabsScoutIndexRoute
@@ -1360,6 +1381,7 @@ const AuthedEventTabsRouteChildren: AuthedEventTabsRouteChildren = {
   AuthedEventTabsSettingsScoutingRoute: AuthedEventTabsSettingsScoutingRoute,
   AuthedEventTabsSettingsStorageRoute: AuthedEventTabsSettingsStorageRoute,
   AuthedEventTabsTeamsTeamNumberRoute: AuthedEventTabsTeamsTeamNumberRoute,
+  AuthedEventTabsTeamsPitMapRoute: AuthedEventTabsTeamsPitMapRoute,
   AuthedEventTabsMatchesIndexRoute: AuthedEventTabsMatchesIndexRoute,
   AuthedEventTabsMessagesIndexRoute: AuthedEventTabsMessagesIndexRoute,
   AuthedEventTabsScoutIndexRoute: AuthedEventTabsScoutIndexRoute,
@@ -1422,12 +1444,3 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
-
-import type { getRouter } from './router.tsx'
-import type { createStart } from '@tanstack/react-start'
-declare module '@tanstack/react-start' {
-  interface Register {
-    ssr: true
-    router: Awaited<ReturnType<typeof getRouter>>
-  }
-}

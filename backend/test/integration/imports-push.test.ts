@@ -124,7 +124,12 @@ describe("TBA / Statbotics / Nexus imports", () => {
     expect(r.status).toBe(200)
     expect(r.body.imageUrl).toMatch(new RegExp(`^https://api.test/api/v1/events/${EK}/pit-map.svg`))
     expect(r.body.pits).toHaveLength(6)
-    expect(r.body.pits[0]).toMatchObject({ teamNumber: 254, w: 50, h: 40 })
+    expect(r.body.pits[0]).toMatchObject({ teamNumber: 254, address: "A1", w: 50, h: 40 })
+    // the structured layout the app draws: every pit (empty ones too), areas and labels
+    expect(r.body.layout.slots).toHaveLength(6)
+    expect(r.body.layout.slots[0]).toMatchObject({ address: "A1", teamNumber: 254 })
+    expect(r.body.layout.areas[0]).toMatchObject({ label: "Field" })
+    expect(r.body.layout.labels[0]).toMatchObject({ text: "Entrance" })
     const etag = String(r.headers.etag)
     const again = await h.req({ method: "GET", url: `/api/v1/events/${EK}/pit-map`, as: sam, headers: { "if-none-match": etag } })
     expect(again.status).toBe(304)
