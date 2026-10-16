@@ -44,6 +44,8 @@ describe("robot photos (ADR-036, scouting-forms criterion 19)", () => {
         { dependsOn }
       )
       expect(await t.engine.syncNow("manual")).toMatchObject({ outcome: "ok" })
+      // photos upload beside the run; the pit entry follows in the push after them
+      await t.engine.whenUploadsIdle()
       // the server would answer 422 media_missing if the entry went first
       expect(mockBackend.records.has(`mediaAsset:${photoId}`)).toBe(true)
       expect(

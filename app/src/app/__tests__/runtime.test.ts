@@ -1,7 +1,13 @@
 import { http, HttpResponse } from "msw"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { setupAppRuntime } from "@/testing/app-runtime"
-import { TEST_EVENT, wireEnvelope, wireEvent } from "@/testing/factories/wire"
+import { fakeClock } from "@/testing/db"
+import {
+  TEST_EVENT,
+  wireEnvelope,
+  wireEvent,
+  wireMeta,
+} from "@/testing/factories/wire"
 import {
   MOCK_CREDENTIALS,
   MOCK_GUEST_CODE,
@@ -176,6 +182,53 @@ describe("/meta and the data runtime", () => {
     await t.runtime.loadMeta()
     expect(t.runtime.capabilities.get().guestLogin).toBe(true)
     expect(t.runtime.minClientVersion.getSnapshot()).toBe("2.0.0-alpha.0")
+  })
+
+  it("re-reads the minimum version when the app comes back, at most once a minute", async () => {
+    const clock = fakeClock()
+    const doc = Object.assign(new EventTarget(), {
+      visibilityState: "visible",
+    }) as unknown as Document
+    const t = setupAppRuntime({ clock, document: doc })
+    // HTTP only: this harness's fake broker doesn't answer RPC (prod runs without MQTT, too)
+    await t.db.deviceSettings.put({
+      id: "device",
+      solidSurfaces: false,
+      haptics: true,
+      iosHapticsExperiment: false,
+      keepScreenAwake: false,
+      autoDownloadVideos: false,
+      transport: "http-only",
+    })
+    await signIn(t.runtime)
+    const release = t.runtime.acquireSession()
+    await t.runtime.whenSettled()
+    await vi.waitFor(() =>
+      expect(t.runtime.minClientVersion.getSnapshot()).toBe("2.0.0-alpha.0")
+    )
+    // the session has finished starting (MQTT is its last step)
+    await vi.waitFor(() => expect(t.broker.clientIds()).toHaveLength(1))
+    // the server raises its minimum while the app stays open (MQTT off)
+    let metaCalls = 0
+    server.use(
+      http.get("*/api/v1/meta", () => {
+        metaCalls++
+        return HttpResponse.json(
+          wireMeta({ minClientVersion: "2.0.0-alpha.9" })
+        )
+      })
+    )
+    clock.advance(30_000)
+    doc.dispatchEvent(new Event("visibilitychange"))
+    await t.runtime.whenSettled()
+    expect(metaCalls).toBe(0) // too soon
+    clock.advance(31_000)
+    doc.dispatchEvent(new Event("visibilitychange"))
+    await vi.waitFor(() =>
+      expect(t.runtime.minClientVersion.getSnapshot()).toBe("2.0.0-alpha.9")
+    )
+    release()
+    await t.runtime.whenSettled()
   })
 
   it("keeps the defaults when /meta fails", async () => {

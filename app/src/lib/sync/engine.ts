@@ -15,7 +15,7 @@ import { withSyncLock } from "./lock"
 import type { SyncLockManager } from "./lock"
 import { resetInflightOps } from "./outbox"
 import { pullScope } from "./pull"
-import { flushOutbox } from "./push"
+import { flushOutbox, flushUploads } from "./push"
 import type { PushDeps } from "./push"
 import type { ScopeInfoStore } from "./scope-info"
 import { createSyncStatusStore } from "./status-store"
@@ -128,6 +128,8 @@ export interface SyncEngine {
   ) => Promise<RunResult>
   /** MQTT entry point: decode + apply a batch in one transaction */
   ingestMany: (raws: Array<unknown>) => Promise<IngestResult>
+  /** resolves when the background photo uploads (and the push that follows them) are done */
+  whenUploadsIdle: () => Promise<void>
   setVisible: (visible: boolean) => void
   status: ExternalStore<SyncStatus>
 }
@@ -183,6 +185,7 @@ export function createSyncEngine(deps: EngineDeps): SyncEngine {
   let started = false
   let visible = true
   let lastSuccessAt = 0
+  let uploading: Promise<void> | null = null
 
   const setStatus = (patch: Partial<SyncStatus>) =>
     status.update((s) => ({ ...s, ...patch }))
@@ -224,6 +227,36 @@ export function createSyncEngine(deps: EngineDeps): SyncEngine {
       .modify({ nextAttemptAt: 0 })
   }
 
+  /**
+   * Photo uploads run beside sync runs, never inside one (owner: a slow photo must not hold up
+   * scouting data or pulls). Each finished batch pushes again: a pit entry waits for its photos
+   * (dependsOn) and goes as soon as they're up.
+   */
+  function startUploads() {
+    if (uploading) return
+    uploading = (async () => {
+      try {
+        for (;;) {
+          const r = await withSyncLock(
+            deps.locks,
+            () => flushUploads(pushDeps),
+            "vscout:uploads"
+          )
+          if (r === "busy") return // another tab is uploading
+          if (r.stoppedBy === "auth") deps.onAuthLost?.()
+          if (r.stoppedBy === "upgrade") deps.onUpgradeRequired?.()
+          if (r.sent > 0) await syncNow("write", { pushOnly: true })
+          // more photos taken meanwhile go in the next batch; a stop waits for the next run
+          if (r.sent === 0 || r.stoppedBy !== null) return
+        }
+      } catch (error) {
+        logger.error("sync", "photo uploads failed", { error: String(error) })
+      } finally {
+        uploading = null
+      }
+    })()
+  }
+
   async function runOnce(
     reason: SyncReason,
     opts: { pushOnly?: boolean; entities?: ReadonlyArray<string> }
@@ -232,6 +265,7 @@ export function createSyncEngine(deps: EngineDeps): SyncEngine {
     if (!session) return { outcome: "ok", sent: 0 }
     if (CLEARS_BACKOFF.has(reason)) await clearBackoff()
 
+    startUploads()
     setStatus({ phase: "pushing", leaderTab: true })
     let pushed = await flushOutbox(pushDeps)
     let sent = pushed.sent
@@ -435,6 +469,7 @@ export function createSyncEngine(deps: EngineDeps): SyncEngine {
     },
     syncNow,
     ingestMany: (raws) => ingest(raws),
+    whenUploadsIdle: () => uploading ?? Promise.resolve(),
     setVisible(v) {
       visible = v
     },

@@ -83,6 +83,9 @@ type DocTargets = Pick<
   "addEventListener" | "removeEventListener" | "visibilityState"
 >
 
+/** how often returning to the app may re-read /meta (minClientVersion) */
+const META_RECHECK_MS = 60_000
+
 export interface RuntimeOptions {
   /** the browser's push APIs (absent in tests and the prerender) */
   push?: PushEnv
@@ -283,7 +286,12 @@ export function createAppRuntime(o: RuntimeOptions) {
     ...(o.locks ? { locks: o.locks } : {}),
     scopeInfo,
     onAuthLost: () => logger.warn("auth", "sync stopped: sign in again"),
-    onUpgradeRequired: () => void setKv(db, "needsAppUpdate", true),
+    // a 426 means the server raised its minimum: re-read it so the "Update required" banner shows
+    // now, not at the next launch (pwa-offline §8)
+    onUpgradeRequired: () => {
+      void setKv(db, "needsAppUpdate", true)
+      void loadMeta()
+    },
   })
   const engine = sync
 
@@ -475,6 +483,16 @@ export function createAppRuntime(o: RuntimeOptions) {
       window: o.window,
       document: o.document,
     })
+    // coming back to the app re-reads /meta (at most once a minute), so a raised minClientVersion
+    // reaches an app left open all day even with MQTT off (pwa-offline §8)
+    let metaAt = clock.now()
+    const onVisibleMeta = () => {
+      if (o.document.visibilityState !== "visible") return
+      if (clock.now() - metaAt < META_RECHECK_MS) return
+      metaAt = clock.now()
+      void loadMeta()
+    }
+    o.document.addEventListener("visibilitychange", onVisibleMeta)
     const disconnect = connectMqtt(await deviceId())
     const detachStream = attachChangeStream()
     const detachNetwork = attachNetworkMonitor({
@@ -494,6 +512,7 @@ export function createAppRuntime(o: RuntimeOptions) {
     })
     void push.reconcile()
     return async () => {
+      o.document.removeEventListener("visibilitychange", onVisibleMeta)
       detachNetwork()
       detachTriggers()
       detachStream()
