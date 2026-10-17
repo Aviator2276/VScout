@@ -4,6 +4,14 @@ The release PR (`dev` → `main`) adds a section for its version, built from eac
 `Release notes:` line. The app shows the sections newer than the user's previous version in the
 What's New sheet after an update (pwa-offline.md §7.4, PV-11). Write for scouters, not developers.
 
+## 2.0.0-alpha.5
+
+- Updating VScout now shows a progress window instead of the screen just flashing.
+- Match reminders: add up to two more reminders before a match (for example 5 and 2 minutes), each
+  with its own time. Settings → Notifications.
+- Match timing: if reminders come too early or late, adjust them by a few minutes. You can see the
+  team's average adjustment and use it with one tap.
+
 ## 2.0.0-alpha.4
 
 - Tap a robot photo to see it full screen. Swipe or use the arrows to see the team's other photos,
