@@ -31,6 +31,8 @@ export interface UpdateState {
   offlineReady: boolean
   /** another tab applied an update while this one was busy (§7.4) */
   updatedElsewhere: boolean
+  /** applying: the new version took control and the page reloads in a moment (progress dialog) */
+  restarting: boolean
 }
 
 export type CheckReason =
@@ -70,6 +72,8 @@ export interface UpdateDeps {
   /** sessionStorage: the apply loop guard and the "updated from" marker */
   session?: Pick<Storage, "getItem" | "setItem" | "removeItem">
   applyTimeoutMs?: number
+  /** after our own apply, hold the reload this long so the progress dialog can finish (0 = none) */
+  reloadDelayMs?: number
 }
 
 const THROTTLE_MS = 60_000
@@ -91,6 +95,7 @@ export function createUpdateController(d: UpdateDeps) {
     forced: false,
     offlineReady: false,
     updatedElsewhere: false,
+    restarting: false,
   })
   const patch = (p: Partial<UpdateState>) =>
     state.update((s) => ({ ...s, ...p }))
@@ -229,7 +234,10 @@ export function createUpdateController(d: UpdateDeps) {
         if (applyTimer) clearTimeout(applyTimer)
         applyTimer = null
         if (state.getSnapshot().status === "applying") {
-          d.reload(pendingHref)
+          patch({ restarting: true })
+          const href = pendingHref
+          if (d.reloadDelayMs) setTimeout(() => d.reload(href), d.reloadDelayMs)
+          else d.reload(href)
           return
         }
         // another tab applied it

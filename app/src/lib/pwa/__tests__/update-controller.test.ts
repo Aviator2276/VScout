@@ -38,7 +38,12 @@ class MemorySession {
 }
 
 function setup(
-  o: { remote?: string | null; path?: string; online?: boolean } = {}
+  o: {
+    remote?: string | null
+    path?: string
+    online?: boolean
+    reloadDelayMs?: number
+  } = {}
 ) {
   const port = new FakePort()
   const guard = createUpdateGuard()
@@ -60,6 +65,7 @@ function setup(
     now: () => now,
     session,
     applyTimeoutMs: 50,
+    ...(o.reloadDelayMs ? { reloadDelayMs: o.reloadDelayMs } : {}),
   })
   return {
     c,
@@ -157,6 +163,22 @@ describe("applying at a safe moment (pwa-offline §7)", () => {
     t.port.handlers?.onControlling(true)
     expect(t.reloads).toEqual(["/teams?sort=epa"])
     expect(t.session.getItem("vscout.updatedFrom")).toBe("2.0.0-alpha.0")
+  })
+
+  it("holds the reload briefly while the progress dialog shows Restarting", async () => {
+    const t = setup({ reloadDelayMs: 40 })
+    await t.c.start()
+    await ready(t)
+    expect(t.c.apply()).toBe(true)
+    expect(t.c.state.getSnapshot()).toMatchObject({
+      status: "applying",
+      restarting: false,
+    })
+    t.port.handlers?.onControlling(true)
+    // the dialog reaches 100% before the page reloads (owner: no bare flash)
+    expect(t.c.state.getSnapshot().restarting).toBe(true)
+    expect(t.reloads).toEqual([])
+    await vi.waitFor(() => expect(t.reloads).toEqual([undefined]))
   })
 
   it("never applies on /scouting, into /scouting, or with a blocker held", async () => {

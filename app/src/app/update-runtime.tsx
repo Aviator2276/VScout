@@ -9,6 +9,7 @@ import {
 } from "@/components/layout/update-banner"
 import type { ForcedUpdateCopy } from "@/components/layout/update-banner"
 import { useToast } from "@/components/overlays/toaster"
+import { UpdateProgressDialog } from "@/components/overlays/update-progress-dialog"
 import { APP_VERSION } from "@/config/version"
 import { useOnline } from "@/hooks/use-online"
 import { createUpdateController } from "@/lib/pwa/update-controller"
@@ -45,6 +46,8 @@ function getController(router: ReturnType<typeof useRouter>) {
     reload: (href) => (href ? location.replace(href) : location.reload()),
     now: () => Date.now(),
     session: sessionStorage,
+    // let the progress dialog reach "Restarting" and 100% before the page reloads (owner)
+    reloadDelayMs: 1200,
   })
   return controller
 }
@@ -92,7 +95,24 @@ export function UpdateRuntime({
       toast.show({ title: `Updated to VScout ${APP_VERSION}.` })
   }, [c, toast])
 
-  return children
+  return (
+    <>
+      {children}
+      <UpdateProgress />
+    </>
+  )
+}
+
+/** The "Updating VScout" dialog while our own apply runs (owner: no bare flash on reload). */
+function UpdateProgress() {
+  const { state } = useUpdateState()
+  const phase =
+    state.status === "applying"
+      ? state.restarting
+        ? "restarting"
+        : "installing"
+      : null
+  return <UpdateProgressDialog phase={phase} version={state.available} />
 }
 
 const IDLE_STATE: UpdateState = {
@@ -101,6 +121,7 @@ const IDLE_STATE: UpdateState = {
   forced: false,
   offlineReady: false,
   updatedElsewhere: false,
+  restarting: false,
 }
 const noop = () => () => undefined
 
