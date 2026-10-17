@@ -12,6 +12,14 @@ export const notificationSettings = z.looseObject({
   ourMatchQueue: z.boolean().default(true),
   watchedMatchQueue: z.boolean().default(false),
   matchLeadMinutes: z.number().int().min(2).max(30).default(10),
+  /** up to two more "coming up" reminders, minutes before the match (owner, 2026-10-17) */
+  extraMatchLeadMinutes: z
+    .array(z.number().int().min(1).max(30))
+    .max(2)
+    .default([])
+    .catch([]),
+  /** the user's timing correction: matches start this many minutes after the estimate (− = earlier) */
+  matchOffsetMinutes: z.number().int().min(-15).max(15).default(0).catch(0),
   /** in-app: our match results (notifications-center.md N2) */
   matchResults: z.boolean().default(true),
 })

@@ -179,6 +179,34 @@ describe("match sources", () => {
     ).toEqual([])
   })
 
+  it("extra reminders: one notification per reminder time, the closest window only", () => {
+    const withExtras = {
+      ...prefs,
+      matchLeadMinutes: 10,
+      extraMatchLeadMinutes: [5, 2],
+    }
+    const at = (left: number) =>
+      matchSoonNotifications(
+        [match()],
+        soonCtx({ prefs: withExtras, now: 1_000 * MIN - left * MIN })
+      ).map((n) => n.key)
+    expect(at(8)).toEqual(["match-soon:2026casj_qm14"])
+    expect(at(4)).toEqual(["match-soon:2026casj_qm14:5"])
+    expect(at(1.5)).toEqual(["match-soon:2026casj_qm14:2"])
+    expect(at(12)).toEqual([])
+  })
+
+  it("the timing offset shifts when reminders come (later + / earlier −)", () => {
+    // predicted 8 minutes out; matches really start 5 minutes later → 13 out, outside 10
+    const late = { ...prefs, matchOffsetMinutes: 5 }
+    expect(matchSoonNotifications([match()], soonCtx({ prefs: late }))).toEqual(
+      []
+    )
+    const early = { ...prefs, matchOffsetMinutes: -5 }
+    const [n] = matchSoonNotifications([match()], soonCtx({ prefs: early }))
+    expect(n?.body).toContain("Starts in 3 minutes.")
+  })
+
   it("our results after we started watching, with the outcome", () => {
     const played = match({
       played: true,

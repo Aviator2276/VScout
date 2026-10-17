@@ -104,7 +104,29 @@ export interface SourceMatch {
 
 const MIN = 60_000
 
-/** Our (and watched teams') matches starting within the lead time. One per match. */
+/**
+ * The reminder window a match is in (push-contract `match`): the smallest of the user's reminder
+ * times that the corrected start (estimate + timing offset) is inside, or null. Mirrors the server.
+ */
+export function reminderWindow(
+  startsAt: number,
+  now: number,
+  prefs: Pick<
+    Prefs,
+    "matchLeadMinutes" | "extraMatchLeadMinutes" | "matchOffsetMinutes"
+  >
+): { lead: number; left: number; main: boolean } | null {
+  const left = startsAt + prefs.matchOffsetMinutes * MIN - now
+  if (left <= 0) return null
+  const lead = [prefs.matchLeadMinutes, ...prefs.extraMatchLeadMinutes]
+    .sort((a, b) => a - b)
+    .find((l) => left <= l * MIN)
+  return lead === undefined
+    ? null
+    : { lead, left, main: lead === prefs.matchLeadMinutes }
+}
+
+/** Our (and watched teams') matches inside one of the user's reminder windows. One per window. */
 export function matchSoonNotifications(
   matches: ReadonlyArray<SourceMatch>,
   ctx: {
@@ -115,12 +137,14 @@ export function matchSoonNotifications(
   }
 ): Array<NotifyInput> {
   const { prefs, now, ourTeam } = ctx
-  const lead = prefs.matchLeadMinutes * MIN
   const out: Array<NotifyInput> = []
   for (const m of matches) {
     if (m.played || m.startsAt === null) continue
-    const left = m.startsAt - now
-    if (left <= 0 || left > lead) continue
+    const w = reminderWindow(m.startsAt, now, prefs)
+    if (!w) continue
+    const { left } = w
+    // the main reminder keeps its old key; each extra one is its own notification
+    const key = w.main ? `match-soon:${m.key}` : `match-soon:${m.key}:${w.lead}`
     const minutes = Math.max(1, Math.round(left / MIN))
     const starts = `Starts in ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`
     const ours = ourTeam !== null && m.teamNumbers.includes(ourTeam)
@@ -128,7 +152,7 @@ export function matchSoonNotifications(
       if (!prefs.ourMatchQueue) continue
       const red = m.redTeams.includes(ourTeam)
       out.push({
-        key: `match-soon:${m.key}`,
+        key,
         category: "events",
         priority: "high",
         title: `Our match soon: ${m.label}`,
@@ -140,7 +164,7 @@ export function matchSoonNotifications(
     const team = ctx.watched.find((t) => m.teamNumbers.includes(t))
     if (team === undefined || !prefs.watchedMatchQueue) continue
     out.push({
-      key: `match-soon:${m.key}`,
+      key,
       category: "events",
       priority: "normal",
       title: `${team} plays soon: ${m.label}`,
