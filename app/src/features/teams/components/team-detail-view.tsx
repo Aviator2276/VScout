@@ -32,6 +32,7 @@ export function TeamDetailView({
   view,
   onViewChange,
   photoUrl,
+  onPhotoPress,
   bottom,
   children,
 }: {
@@ -41,6 +42,8 @@ export function TeamDetailView({
   onViewChange: (view: TeamViewKey) => void
   /** the newest robot photo; no placeholder without one (criterion 17) */
   photoUrl?: string | null
+  /** tapping the photo opens the photo viewer (otherwise it scrolls to the robot photos) */
+  onPhotoPress?: () => void
   /** the thumb-zone action bar, composed by the route */
   bottom?: ReactNode
   /** the selected sub-view, composed by the route */
@@ -66,7 +69,21 @@ export function TeamDetailView({
         {(team: TeamDetail) => (
           <div className="flex flex-col gap-4">
             <header className="flex items-center gap-3">
-              {photoUrl ? (
+              {photoUrl && onPhotoPress ? (
+                <button
+                  type="button"
+                  onClick={onPhotoPress}
+                  className="shrink-0 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring active:opacity-70"
+                >
+                  <img
+                    src={photoUrl}
+                    alt={`Team ${team.teamNumber}’s robot. Show photos`}
+                    width={56}
+                    height={56}
+                    className="size-14 rounded-xl bg-muted object-cover"
+                  />
+                </button>
+              ) : photoUrl ? (
                 <a
                   href="#robot-photos"
                   onClick={(e) => {

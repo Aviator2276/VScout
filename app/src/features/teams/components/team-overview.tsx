@@ -237,11 +237,13 @@ function RobotSection({
   pit,
   post,
   actions,
+  onPhotoPress,
 }: {
   game: GameDefinition
   pit: DataState<TeamPit>
   post: DataState<ReadonlyArray<PostScoutingRecord>>
   actions?: ReactNode
+  onPhotoPress?: ((photoId: string) => void) | undefined
 }) {
   let rows: ReactNode
   if (pit.status === "success") {
@@ -256,8 +258,8 @@ function RobotSection({
               className="flex gap-2 overflow-x-auto"
               aria-label="Robot photos"
             >
-              {photos.map((p, i) => (
-                <li key={p.id} className="shrink-0">
+              {photos.map((p, i) => {
+                const img = (
                   <img
                     src={p.thumbUrl ?? p.url}
                     alt={`Robot photo ${i + 1}`}
@@ -266,8 +268,24 @@ function RobotSection({
                     loading="lazy"
                     className="h-24 w-32 rounded-xl bg-muted object-cover"
                   />
-                </li>
-              ))}
+                )
+                return (
+                  <li key={p.id} className="shrink-0">
+                    {onPhotoPress ? (
+                      // the image's alt names the button; tapping opens the viewer
+                      <button
+                        type="button"
+                        onClick={() => onPhotoPress(p.id)}
+                        className="block rounded-xl transition-opacity outline-none focus-visible:ring-2 focus-visible:ring-ring active:opacity-70"
+                      >
+                        {img}
+                      </button>
+                    ) : (
+                      img
+                    )}
+                  </li>
+                )
+              })}
             </ul>
           </li>
         ) : null}
@@ -404,6 +422,7 @@ export function TeamOverview({
   robotActions,
   pitMapHref,
   pitMap,
+  onPhotoPress,
 }: {
   game: GameDefinition
   team: TeamDetail
@@ -425,6 +444,8 @@ export function TeamOverview({
   pitMapHref?: string
   /** the team's pit on the event map, composed by the route */
   pitMap?: ReactNode
+  /** a robot photo was tapped: open the viewer at it */
+  onPhotoPress?: (photoId: string) => void
 }) {
   const externals = game.teamListColumns.flatMap((c) => {
     if (!("external" in c.source)) return []
@@ -480,7 +501,13 @@ export function TeamOverview({
         </p>
       </section>
       <CapabilityChips game={game} metrics={metrics} />
-      <RobotSection game={game} pit={pit} post={post} actions={robotActions} />
+      <RobotSection
+        game={game}
+        pit={pit}
+        post={post}
+        actions={robotActions}
+        onPhotoPress={onPhotoPress}
+      />
       <NotesPreview notes={notes} onAllNotes={onAllNotes} />
       {event.length > 0 ? (
         <List.Section title="Event">

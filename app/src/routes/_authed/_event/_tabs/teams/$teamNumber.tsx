@@ -1,4 +1,5 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router"
+import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router"
+import { useRef } from "react"
 import { z } from "zod"
 import { Button } from "@/components/controls/button"
 import { Ellipsis, Star } from "@/components/icons/icon"
@@ -8,6 +9,7 @@ import { StackPage } from "@/components/layout/stack-page"
 import { List } from "@/components/list/list"
 import { NoteComposer } from "@/components/notes/note-composer"
 import { ActionMenu } from "@/components/overlays/menu"
+import { PhotoViewer } from "@/components/overlays/photo-viewer"
 import { useToast } from "@/components/overlays/toaster"
 import { activeGame } from "@/config/game"
 import {
@@ -40,6 +42,8 @@ export const Route = createFileRoute("/_authed/_event/_tabs/teams/$teamNumber")(
       view: z.enum(TEAM_VIEWS).optional().catch(undefined),
       window: z.enum(["recent"]).optional().catch(undefined),
       notes: z.enum(["all", "team", "private"]).optional().catch(undefined),
+      /** the robot photo open in the viewer (0 = newest) */
+      photo: z.coerce.number().int().min(0).optional().catch(undefined),
     }),
     component: TeamDetailRoute,
   }
@@ -59,6 +63,7 @@ function TeamDetailRoute() {
   const { watched, toggle } = useWatchedTeams()
   const isWatched = watched.has(teamNumber)
   const canScout = can(session, "scouting:create")
+  const viewer = usePhotoViewer()
   const setView = (v: TeamViewKey) =>
     void navigate({
       search: (prev) => ({ ...prev, view: v === "overview" ? undefined : v }),
@@ -117,6 +122,7 @@ function TeamDetailRoute() {
         teamNumber={teamNumber}
         view={view}
         photoUrl={photos[0] ? (photos[0].thumbUrl ?? photos[0].url) : null}
+        onPhotoPress={() => viewer.open(0)}
         bottom={
           canScout ? (
             <ScoutNext eventKey={event.key} teamNumber={teamNumber} />
@@ -131,6 +137,10 @@ function TeamDetailRoute() {
             windowParam={search.window}
             canScout={canScout}
             onAllNotes={() => setView("notes")}
+            onPhotoPress={(id) => {
+              const i = photos.findIndex((p) => p.id === id)
+              viewer.open(Math.max(i, 0))
+            }}
           />
         ) : view === "matches" ? (
           <MatchesView
@@ -157,6 +167,17 @@ function TeamDetailRoute() {
           />
         ) : null}
       </TeamDetailView>
+      <PhotoViewer
+        title={`Team ${teamNumber} robot photos`}
+        photos={photos.map((p) => ({
+          id: p.id,
+          url: p.url,
+          thumbUrl: p.thumbUrl,
+          alt: `Team ${teamNumber}’s robot`,
+        }))}
+        index={search.photo ?? null}
+        onIndexChange={viewer.change}
+      />
     </StackPage>
   )
 }
@@ -169,12 +190,14 @@ function Overview({
   windowParam,
   canScout,
   onAllNotes,
+  onPhotoPress,
 }: {
   eventKey: string
   team: TeamDetail
   windowParam: "recent" | undefined
   canScout: boolean
   onAllNotes: () => void
+  onPhotoPress: (photoId: string) => void
 }) {
   const navigate = Route.useNavigate()
   const go = useNavigate()
@@ -208,6 +231,7 @@ function Overview({
       post={useTeamPost(eventKey, teamNumber)}
       notes={useNotes({ eventKey, teamNumber })}
       onAllNotes={onAllNotes}
+      onPhotoPress={onPhotoPress}
       pitMapHref={`/teams/pit-map?team=${teamNumber}`}
       pitMap={
         <TeamPitMap
@@ -348,4 +372,30 @@ function ScoutNext({
       </BottomActionBar>
     )
   return null
+}
+
+/**
+ * The photo viewer lives in the URL (`?photo=N`): opening pushes an entry so the system Back gesture
+ * closes it; swiping replaces it (Back doesn't step through photos); closing goes back when we
+ * pushed, so Back afterwards doesn't reopen it.
+ */
+function usePhotoViewer() {
+  const navigate = Route.useNavigate()
+  const router = useRouter()
+  const pushed = useRef(false)
+  const set = (photo: number | undefined, replace: boolean) =>
+    void navigate({ search: (prev) => ({ ...prev, photo }), replace })
+  return {
+    open: (i: number) => {
+      pushed.current = true
+      set(i, false)
+    },
+    change: (i: number | null) => {
+      if (i !== null) set(i, true)
+      else if (pushed.current) {
+        pushed.current = false
+        router.history.back()
+      } else set(undefined, true) // opened from a link: just drop the param
+    },
+  }
 }
