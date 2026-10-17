@@ -261,6 +261,79 @@ describe("push", () => {
     expect(await h.s.matchScheduler.tick()).toBe(0)
   })
 
+  describe("extra reminders and timing offset", () => {
+    const setNotifications = async (as: Session, notifications: Record<string, unknown>) => {
+      const cur = await h.req({ method: "GET", url: "/api/v1/me/settings", as })
+      const r = await h.req({ method: "PATCH", url: "/api/v1/me/settings", as, body: { baseRev: cur.body.rev, patch: { notifications } } })
+      expect(r.status).toBe(200)
+    }
+    // qm2's predicted start stays put; a fresh Nexus feed re-reports it
+    let qm2At = 0
+    const refreshNexus = async () => {
+      h.upstream.routes.set(`${NEXUS}/event/${EK}`, nexusEvent(h.clock.now() - 1_000, qm2At))
+      await h.s.importer.run("nexus", EK)
+    }
+    const bodies = () => h.push.sent.map((x) => String((x.payload.notification as { body: string }).body))
+    beforeEach(async () => {
+      await track()
+      await h.req({ method: "PUT", url: "/api/v1/team-settings", as: h.admin, body: { baseRev: 1, record: { teamNumber: 3006 } } })
+      await subscribe(sam)
+      qm2At = h.clock.now() + 8 * 60_000
+      h.push.sent = []
+    })
+
+    it("sends each extra reminder once, as its time comes", async () => {
+      await setNotifications(sam, { matchLeadMinutes: 10, extraMatchLeadMinutes: [6, 3] })
+      expect(await h.s.matchScheduler.tick()).toBe(1) // 8 min out: the 10-minute reminder
+      expect(await h.s.matchScheduler.tick()).toBe(0)
+      h.clock.advance(2.5 * 60_000) // 5.5 min out: the 6-minute reminder
+      await refreshNexus()
+      expect(await h.s.matchScheduler.tick()).toBe(1)
+      h.clock.advance(1.5 * 60_000) // 4 min out: nothing new
+      await refreshNexus()
+      expect(await h.s.matchScheduler.tick()).toBe(0)
+      h.clock.advance(1.5 * 60_000) // 2.5 min out: the 3-minute reminder
+      await refreshNexus()
+      expect(await h.s.matchScheduler.tick()).toBe(1)
+      expect(bodies()).toEqual([
+        expect.stringContaining("in about 8 minutes"),
+        expect.stringContaining("in about 6 minutes"),
+        expect.stringContaining("in about 3 minutes"),
+      ])
+    })
+
+    it("a late estimate sends only the closest reminder, not a burst", async () => {
+      await setNotifications(sam, { matchLeadMinutes: 10, extraMatchLeadMinutes: [5, 2] })
+      h.clock.advance(4 * 60_000) // first seen 4 min out
+      await refreshNexus()
+      expect(await h.s.matchScheduler.tick()).toBe(1)
+      expect(bodies()).toEqual([expect.stringContaining("in about 4 minutes")])
+      expect(await h.s.matchScheduler.tick()).toBe(0)
+    })
+
+    it("shifts reminders by the user's timing offset", async () => {
+      // matches start 5 minutes after Nexus predicts: 8 min out is really 13, outside 10
+      await setNotifications(sam, { matchLeadMinutes: 10, matchOffsetMinutes: 5 })
+      expect(await h.s.matchScheduler.tick()).toBe(0)
+      // matches start 5 minutes early: 8 min out is really 3
+      await setNotifications(sam, { matchLeadMinutes: 10, matchOffsetMinutes: -5 })
+      expect(await h.s.matchScheduler.tick()).toBe(1)
+      expect(bodies()).toEqual([expect.stringContaining("in about 3 minutes")])
+    })
+
+    it("averages the offsets people set, leaving out everyone on the default", async () => {
+      const kim = await h.user("kim")
+      await h.user("lee") // never touches it
+      await setNotifications(sam, { matchOffsetMinutes: 4 })
+      await setNotifications(kim, { matchOffsetMinutes: 2 })
+      const r = await h.req({ method: "GET", url: "/api/v1/match-timing", as: sam })
+      expect(r.status).toBe(200)
+      expect(r.body).toEqual({ averageOffsetMinutes: 3, users: 2 })
+      const none = await h.req({ method: "GET", url: "/api/v1/match-timing", as: h.admin })
+      expect(none.body.users).toBe(2)
+    })
+  })
+
   it("rotate needs the old auth secret", async () => {
     await subscribe(sam, "https://fcm.googleapis.com/fcm/send/old")
     const sub = { endpoint: "https://fcm.googleapis.com/fcm/send/new", keys: { p256dh: p256, auth } }

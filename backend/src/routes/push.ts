@@ -3,6 +3,7 @@ import type { FastifyInstance } from "fastify"
 import type { Ctx } from "../app.js"
 import { RateLimiter } from "../lib/rate-limit.js"
 import { problem } from "../lib/problem.js"
+import { prefsOf } from "../push/push-service.js"
 
 export async function pushRoutes(api: FastifyInstance, ctx: Ctx) {
   const { s } = ctx
@@ -30,6 +31,24 @@ export async function pushRoutes(api: FastifyInstance, ctx: Ctx) {
     rotateLimiter.consume(`ip:${ctx.ip(req)}`)
     s.push.rotate(req.body)
     return reply.status(204).send()
+  })
+
+  /**
+   * The team's average match-timing offset: how much later (or earlier) than predicted people say
+   * matches start. Only people who changed it from the default count.
+   */
+  api.get("/match-timing", async (req) => {
+    await ctx.auth(req)
+    const offsets = s.users
+      .all()
+      .filter((u) => u.active === 1)
+      .map((u) => prefsOf(s.store.live("userSettings", u.id)).matchOffsetMinutes)
+      .filter((m) => m !== 0)
+    const avg = offsets.length ? offsets.reduce((a, b) => a + b, 0) / offsets.length : null
+    return {
+      averageOffsetMinutes: avg === null ? null : Math.round(avg * 10) / 10,
+      users: offsets.length,
+    }
   })
 
   api.post("/push/test", async (req, reply) => {

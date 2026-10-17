@@ -90,8 +90,19 @@ const PREF_DEFAULTS = {
   ourMatchQueue: true,
   watchedMatchQueue: false,
   matchLeadMinutes: 10,
+  /** up to two more "coming up" reminders (minutes before the match) */
+  extraMatchLeadMinutes: [] as number[],
+  /** minutes matches really start after the predicted time (negative = earlier); 0 = as predicted */
+  matchOffsetMinutes: 0,
 }
 export type Prefs = typeof PREF_DEFAULTS
+
+export const OFFSET_LIMIT_MINUTES = 15
+
+const clampInt = (v: unknown, min: number, max: number): number | null => {
+  const n = Number(v)
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : null
+}
 
 export function prefsOf(settings: Rec | undefined): Prefs {
   const n = (settings?.notifications ?? {}) as Partial<Prefs>
@@ -104,6 +115,10 @@ export function prefsOf(settings: Rec | undefined): Prefs {
     ourMatchQueue: n.ourMatchQueue !== false,
     watchedMatchQueue: n.watchedMatchQueue === true,
     matchLeadMinutes: Number.isFinite(lead) ? Math.min(30, Math.max(2, Math.round(lead))) : 10,
+    extraMatchLeadMinutes: Array.isArray(n.extraMatchLeadMinutes)
+      ? [...new Set(n.extraMatchLeadMinutes.map((m) => clampInt(m, 1, 30)).filter((m): m is number => m !== null))].slice(0, 2)
+      : [],
+    matchOffsetMinutes: clampInt(n.matchOffsetMinutes, -OFFSET_LIMIT_MINUTES, OFFSET_LIMIT_MINUTES) ?? 0,
   }
 }
 

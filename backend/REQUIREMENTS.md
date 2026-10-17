@@ -860,6 +860,8 @@ default:
 | `ourMatchQueue` / `watchedMatchQueue` | `true` / `false` | "match coming up" for our team / watched teams |
 | `matchResults` | `true` | in-app only (the app's notification center); store it, no push uses it |
 | `matchLeadMinutes` | `10` | lead time for "match coming up" (2–30) |
+| `extraMatchLeadMinutes` | `[]` | up to two more reminder times (1–30 minutes each) |
+| `matchOffsetMinutes` | `0` | the user's timing correction: matches really start this many minutes after the prediction (−15…15; negative = earlier) |
 
 | Kind | When | Audience | TTL / Urgency / Topic |
 |---|---|---|---|
@@ -874,9 +876,14 @@ default:
 - Use only the **live FRC Nexus estimate** (`match.predictedTime`) and only if it was updated **less
   than 5 minutes ago**. With no fresh estimate, **send nothing**. Never fall back to the scheduled
   time: when an event runs late, scheduled times would fire pushes far too early.
-- Notify when `predictedTime − now ≤ matchLeadMinutes` and the match isn't already on the field.
-- Send **once per (user, match)**. Store the dedupe key; a later change of the estimate never sends a
-  second push.
+- Each user's start is `predictedTime + matchOffsetMinutes`. Their reminder times are
+  `matchLeadMinutes` plus `extraMatchLeadMinutes`. On each tick, send the **smallest** reminder time
+  `L` with `start − now ≤ L` (the match isn't already on the field). An estimate first seen late sends
+  one reminder, not one per passed time.
+- Send each reminder **once per (user, match, reminder time)**. Store the dedupe key; a later change of
+  the estimate never resends it.
+- `GET /match-timing` (signed in) → `{ averageOffsetMinutes: number | null, users }`: the mean
+  `matchOffsetMinutes` of active users who set a non-zero value (one decimal), shown beside the setting.
 
 There's no `assignment` kind (assignments are optional). Reactions never push. Guests receive only
 `announcement`, `urgent` and `system`.

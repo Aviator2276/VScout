@@ -1,5 +1,8 @@
 // "Match coming up" (REQUIREMENTS §10.3): only from a live FRC Nexus estimate updated less than five
-// minutes ago, never from the schedule; once per (user, match).
+// minutes ago, never from the schedule. Each user has a main reminder plus up to two extra ones, all
+// against the predicted start shifted by their timing offset. A tick sends only the closest window
+// the match is in, so an estimate that shows up late sends one reminder, not a burst; each reminder
+// goes once per (user, match).
 import type { Rec } from "../domain/entities.js"
 import type { Settings } from "../domain/settings.js"
 import type { Store } from "../domain/store.js"
@@ -54,13 +57,20 @@ export class MatchScheduler {
         for (const u of staff) {
           const settings = this.store.live("userSettings", u.id)
           const p = prefsOf(settings)
-          if (predicted - now > p.matchLeadMinutes * 60_000) continue
+          const startsAt = predicted + p.matchOffsetMinutes * 60_000
+          // past the start but not on the field yet (estimates lag) still warns, as before
+          const left = startsAt - now
+          // the smallest reminder window the match is inside; larger ones have passed
+          const lead = [p.matchLeadMinutes, ...p.extraMatchLeadMinutes]
+            .sort((a, b) => a - b)
+            .find((l) => left <= l * 60_000)
+          if (lead === undefined) continue
           const watched = Array.isArray(settings?.watchedTeams) ? (settings.watchedTeams as unknown[]).map(Number) : []
           const watchedHere = teams.filter((t) => watched.includes(t))
           const wantsOurs = ours && p.ourMatchQueue
           const wantsWatched = watchedHere.length > 0 && p.watchedMatchQueue
           if (!wantsOurs && !wantsWatched) continue
-          const minutes = Math.max(0, Math.round((predicted - now) / 60_000))
+          const minutes = Math.max(0, Math.round(left / 60_000))
           const team = wantsOurs ? (ourTeam as number) : (watchedHere[0] as number)
           const color = red.includes(team) ? "red" : "blue"
           sent += await this.push.deliver(
@@ -74,7 +84,8 @@ export class MatchScheduler {
               eventKey,
               entity: { type: "match", id: m.id },
             },
-            `match:${m.id}`,
+            // the main reminder keeps its original key, so a deploy never resends it
+            lead === p.matchLeadMinutes ? `match:${m.id}` : `match:${m.id}:${lead}`,
             `m${m.id}`
           )
         }
