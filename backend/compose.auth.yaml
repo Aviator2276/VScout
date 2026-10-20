@@ -2,7 +2,6 @@ services:
   api:
     environment:
       AUTH_KEY_DIR: /run/auth
-      TRUST_CADDY_CLIENT_IP: "true"
     volumes:
       - type: bind
         source: ./secrets/auth

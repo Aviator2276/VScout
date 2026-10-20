@@ -22,6 +22,7 @@ services:
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env}
       PWA_ORIGIN: ${PWA_ORIGIN:-http://localhost:3000}
       MEDIA_ROOT: /app/media
+      MIN_CLIENT_VERSION: ${MIN_CLIENT_VERSION:-2.0.0-alpha.0}
     depends_on:
       db:
         condition: service_healthy
@@ -31,7 +32,9 @@ services:
     image: vscout-backend:local
     build: .
     restart: unless-stopped
-    environment: *backend_environment
+    environment:
+      <<: *backend_environment
+      TBA_API_KEY: ${TBA_API_KEY:-}
     volumes:
       - media_data:/app/media
     depends_on:
@@ -44,10 +47,16 @@ services:
       retries: 3
 
   caddy:
-    image: caddy:2
+    image: vscout-caddy:local
+    build:
+      context: ./deploy
+      dockerfile: Dockerfile.caddy
     restart: unless-stopped
     environment:
       API_ADDRESS: ${API_ADDRESS:-http://localhost}
+      PWA_ORIGIN: ${PWA_ORIGIN:-http://localhost:3000}
+      HTTP_RATE_LIMIT_EVENTS: ${HTTP_RATE_LIMIT_EVENTS:-3000}
+      HTTP_RATE_LIMIT_WINDOW: ${HTTP_RATE_LIMIT_WINDOW:-1m}
     ports:
       - "80:80"
       - "443:443"

@@ -4,10 +4,11 @@ from fastapi.responses import JSONResponse
 
 
 class Problem(Exception):
-    def __init__(self, status: int, code: str, headers: dict | None = None):
+    def __init__(self, status: int, code: str, headers: dict | None = None, **extra):
         self.status = status
         self.code = code
         self.headers = headers or {}
+        self.extra = extra
 
 
 def problem_response(request: Request, status: int, code: str, **extra):
@@ -23,7 +24,16 @@ def problem_response(request: Request, status: int, code: str, **extra):
 
 def handle_problem(request: Request, error: Problem):
     return JSONResponse(
-        problem_response(request, error.status, error.code),
+        problem_response(
+            request,
+            error.status,
+            error.code,
+            **{
+                **({"current": None} if error.status == 409 else {}),
+                **({"errors": []} if error.status in (400, 422) else {}),
+                **error.extra,
+            },
+        ),
         status_code=error.status,
         media_type="application/problem+json",
         headers=error.headers,

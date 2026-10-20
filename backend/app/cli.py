@@ -4,12 +4,17 @@ from getpass import getpass
 from pathlib import Path
 
 from sqlalchemy import delete, select, update
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
+from app.account_sync import directory_payload, ensure_settings, publish
 from app.config import Settings
 from app.db import make_engine, make_sessions
-from app.models import LoginBucket, RefreshSession, RefreshToken, User
+from app.idempotency import prune_idempotency
+from app.models import RefreshSession, RefreshToken, User
+from app.reference_writes import lock_clock
 from app.security import generate_keys, password_hasher, utcnow
+from app.sync import prune_snapshots
+from app.tba import ImportFailure, TBAClient, import_event
 
 
 def read_password() -> str:
@@ -22,6 +27,7 @@ def read_password() -> str:
 
 
 def create_admin(session, username: str, display_name: str, password: str) -> User:
+    lock_clock(session)
     user = User(
         username=username,
         display_name=display_name,
@@ -30,10 +36,13 @@ def create_admin(session, username: str, display_name: str, password: str) -> Us
     )
     session.add(user)
     session.flush()
+    publish(session, "global", "user", directory_payload(user))
+    ensure_settings(session, user.id)
     return user
 
 
 def reset_password(session, username: str, password: str) -> None:
+    lock_clock(session)
     user = session.scalar(
         select(User).where(User.username == username).with_for_update()
     )
@@ -41,12 +50,20 @@ def reset_password(session, username: str, password: str) -> None:
         raise ValueError("Account not found")
     user.password_hash = password_hasher.hash(password)
     user.auth_version += 1
+    user.rev += 1
+    session.flush()
+    publish(session, "global", "user", directory_payload(user))
 
 
 def main():
     parser = argparse.ArgumentParser(prog="vscout")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("prune-auth")
+    commands.add_parser("prune-idempotency")
+    commands.add_parser("prune-sync")
+    tba = commands.add_parser("import-tba")
+    tba.add_argument("event_key")
+    tba.add_argument("--game-id", required=True)
     keys = commands.add_parser("init-auth-keys")
     keys.add_argument("directory", type=Path)
     create = commands.add_parser("create-admin")
@@ -55,6 +72,22 @@ def main():
     reset = commands.add_parser("reset-password")
     reset.add_argument("username")
     args = parser.parse_args()
+    if args.command == "import-tba":
+        settings = Settings()
+        if settings.tba_api_key is None:
+            parser.exit(1, "TBA_API_KEY is required\n")
+        engine = make_engine(settings)
+        try:
+            with TBAClient(settings.tba_api_key.get_secret_value()) as client:
+                count = import_event(engine, client, args.event_key, args.game_id)
+        except (ImportFailure, ValueError) as exc:
+            parser.exit(1, f"{exc}\n")
+        except SQLAlchemyError:
+            parser.exit(1, "TBA import database failure; transaction rolled back\n")
+        finally:
+            engine.dispose()
+        print(f"Imported {args.event_key}: {count} change-log records (HTTP sync only)")
+        return
     if args.command == "init-auth-keys":
         try:
             generate_keys(args.directory)
@@ -62,12 +95,24 @@ def main():
             parser.exit(1, "Directory already exists; refusing to overwrite keys\n")
         print("Auth keys created; keep them private and back them up")
         return
+    if args.command in ("prune-idempotency", "prune-sync"):
+        engine = make_engine(Settings())
+        try:
+            with make_sessions(engine).begin() as session:
+                count = (
+                    prune_snapshots(session)
+                    if args.command == "prune-sync"
+                    else prune_idempotency(session)
+                )
+        finally:
+            engine.dispose()
+        print(f"Pruned {count} expired {args.command.removeprefix('prune-')} records")
+        return
     if args.command == "prune-auth":
         engine = make_engine(Settings())
         try:
             with make_sessions(engine).begin() as session:
                 now = utcnow()
-                session.execute(delete(LoginBucket).where(LoginBucket.resets_at < now))
                 session.execute(
                     delete(RefreshSession).where(RefreshSession.expires_at < now)
                 )

@@ -6,11 +6,11 @@ import jwt
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
-from sqlalchemy import case, select, update
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import select, update
 
 from app.errors import Problem
-from app.models import LoginBucket, RefreshSession, RefreshToken, User
+from app.idempotency import WriteResult, execute_write, parse_key, request_fingerprint
+from app.models import RefreshSession, RefreshToken, TeamSettings, User
 from app.security import digest_token, password_hasher, utcnow
 
 router = APIRouter()
@@ -52,23 +52,23 @@ def iso(value):
     return value.isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
-def user_payload(user: User):
+def user_payload(user: User, team_number=None):
     return {
         "id": str(user.id),
         "username": user.username,
         "displayName": user.display_name,
         "role": user.role,
-        "teamNumber": None,
+        "teamNumber": team_number,
     }
 
 
-def session_payload(tokens, user, family, now):
+def session_payload(tokens, user, family, now, team_number=None):
     access, expires = tokens.issue(user, family, now)
     return {
         "accessToken": access,
         "accessExpiresAt": iso(expires),
         "refreshExpiresAt": iso(family.expires_at),
-        "user": user_payload(user),
+        "user": user_payload(user, team_number),
         "deviceId": str(family.device_id),
     }
 
@@ -83,37 +83,6 @@ def set_refresh_cookie(response, token, expires):
         samesite="strict",
         path=COOKIE_PATH,
     )
-
-
-def rate_limit(request: Request, username: str):
-    now = utcnow()
-    peer = request.client.host if request.client else "unknown"
-    if request.app.state.settings.trust_caddy_client_ip:
-        peer = request.headers.get("x-vscout-client-ip", peer)
-    retry = 0
-    with request.app.state.sessions.begin() as db:
-        for name, limit in [(f"ip:{peer}", 300), (f"user:{username}", 10)]:
-            statement = insert(LoginBucket).values(
-                key=digest_token(name),
-                attempts=1,
-                resets_at=now + timedelta(minutes=10),
-            )
-            expired = LoginBucket.resets_at <= now
-            statement = statement.on_conflict_do_update(
-                index_elements=[LoginBucket.key],
-                set_={
-                    "attempts": case((expired, 1), else_=LoginBucket.attempts + 1),
-                    "resets_at": case(
-                        (expired, now + timedelta(minutes=10)),
-                        else_=LoginBucket.resets_at,
-                    ),
-                },
-            ).returning(LoginBucket.attempts, LoginBucket.resets_at)
-            count, resets = db.execute(statement).one()
-            if count > limit:
-                retry = max(retry, max(1, int((resets - now).total_seconds())))
-    if retry:
-        raise Problem(429, "rate_limited", {"Retry-After": str(retry)})
 
 
 def identity(request: Request, allow_revoked: bool = False):
@@ -154,7 +123,6 @@ def jwks(request: Request):
 def login(body: Login, request: Request, response: Response):
     tokens = tokens_for(request)
     username = body.username.strip().lower()
-    rate_limit(request, username)
     now = utcnow()
     with request.app.state.sessions.begin() as db:
         user = db.scalar(
@@ -183,7 +151,9 @@ def login(body: Login, request: Request, response: Response):
         db.flush()
         refresh = secrets.token_urlsafe(32)
         db.add(RefreshToken(digest=digest_token(refresh), session_id=family.id))
-        payload = session_payload(tokens, user, family, now)
+        payload = session_payload(
+            tokens, user, family, now, db.get(TeamSettings, "team").team_number
+        )
     set_refresh_cookie(response, refresh, family.expires_at)
     return payload
 
@@ -229,7 +199,9 @@ def refresh(request: Request, response: Response):
             token.replacement = tokens.cipher.encrypt(replacement.encode()).decode()
             db.add(RefreshToken(digest=digest_token(replacement), session_id=family.id))
             family.expires_at = now + timedelta(days=30)
-        payload = session_payload(tokens, user, family, now)
+        payload = session_payload(
+            tokens, user, family, now, db.get(TeamSettings, "team").team_number
+        )
     set_refresh_cookie(response, replacement, family.expires_at)
     return payload
 
@@ -237,21 +209,38 @@ def refresh(request: Request, response: Response):
 @router.get("/api/v1/me")
 def me(request: Request):
     user, family = identity(request)
+    with request.app.state.sessions() as db:
+        number = db.get(TeamSettings, "team").team_number
     return {
-        "user": user_payload(user),
+        "user": user_payload(user, number),
         "serverTime": iso(utcnow()),
         "refreshExpiresAt": iso(family.expires_at),
     }
 
 
+async def write_metadata(request: Request):
+    values = request.headers.getlist("idempotency-key")
+    if len(values) != 1:
+        raise Problem(422, "validation_failed")
+    return parse_key(values[0]), request_fingerprint(
+        request.method,
+        request.url.path,
+        await request.body(),
+        request.url.query,
+        request.headers.get("if-match"),
+        request.headers.get("content-type"),
+    )
+
+
 @router.post(
     "/api/v1/auth/logout", dependencies=[Depends(require_origin)], status_code=204
 )
-def logout(body: Logout, request: Request, response: Response):
+def logout(body: Logout, request: Request, metadata=Depends(write_metadata)):
     user, family = identity(request, allow_revoked=True)
     if body.device_id != family.device_id:
         raise Problem(403, "forbidden")
-    with request.app.state.sessions.begin() as db:
+
+    def revoke(db):
         db.execute(
             update(RefreshSession)
             .where(
@@ -260,6 +249,19 @@ def logout(body: Logout, request: Request, response: Response):
             )
             .values(revoked=True)
         )
+        return WriteResult(204)
+
+    key, fingerprint = metadata
+    result = execute_write(
+        request.app.state.sessions,
+        user.id,
+        key,
+        fingerprint,
+        revoke,
+        request.state.request_id,
+    )
+    response = Response(result.body, status_code=result.status, headers=result.headers)
     response.delete_cookie(
         COOKIE, path=COOKIE_PATH, secure=True, httponly=True, samesite="strict"
     )
+    return response

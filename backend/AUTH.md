@@ -33,7 +33,8 @@ Implemented:
 
 - `POST /api/v1/auth/login`: username/password and device metadata.
 - `POST /api/v1/auth/refresh`: 30-day sliding sessions; 60-second old-token replay.
-- `POST /api/v1/auth/logout`: revoke the authenticated device session.
+- `POST /api/v1/auth/logout`: revoke the authenticated device session; requires a
+  UUID `Idempotency-Key` and supports durable seven-day replay (see `IDEMPOTENCY.md`).
 - `GET /api/v1/me`: live account and session validation.
 - `GET /.well-known/jwks.json`: public signing key only.
 
@@ -47,30 +48,58 @@ must use `credentials: 'include'` for cross-origin login/refresh and bearer JWTs
 for normal API calls. Origin checks reject cookie-auth requests from origins other
 than `PWA_ORIGIN`; non-browser clients without Origin remain supported.
 
-Login limits persist in Postgres: 10 attempts per username and 300 per source IP
-per 10-minute window, including successful attempts. The IP limit accommodates
-venue NAT. Username limits can temporarily prevent legitimate login after an
-attacker's attempts; tune thresholds with actual venue traffic.
+## Site-wide HTTP rate limiting
 
-`TRUST_CADDY_CLIENT_IP` defaults to false. Only enable it when the API is reachable
-exclusively through a proxy that overwrites `X-VScout-Client-IP`. Do not trust
-arbitrary client-supplied forwarding headers. A later deployment overlay configures
-this explicitly for the private Compose network.
+The custom Caddy build enforces one sliding-window limit across all HTTP paths,
+including login and preflight requests. The default is 3,000 requests per minute
+per source IPv4 address or IPv6 /64, configurable with `HTTP_RATE_LIMIT_EVENTS`
+and `HTTP_RATE_LIMIT_WINDOW`. This initial allowance budgets about 30 requests
+per device per minute for 100 devices sharing a venue IP; measure reconnect bursts
+and tune before competition. An abusive client can exhaust its shared venue bucket.
+
+This implements the owner's simplification in place of username/device-specific
+login and guest-code counters. It is broad traffic protection, not strong
+credential brute-force protection. No endpoint-specific login counters remain.
+The API must stay private behind Caddy: direct Uvicorn development is unthrottled.
+The key uses the connection address, never client-supplied forwarding headers.
+Do not put another proxy in front without revisiting trusted IP handling.
+
+Caddy returns RFC 9457 JSON with `code: rate_limited`, a request ID, and
+`Retry-After`. Error responses include credentialed CORS only for `PWA_ORIGIN`.
+A rejected preflight appears as a browser network error rather than readable JSON.
+Limiter state is in memory and resets on process restart, not config reload.
+HTTP limiting does not throttle messages inside an already-open MQTT WebSocket.
 
 Run `uv run vscout prune-auth` periodically (for example every minute via a systemd
-timer) to erase expired refresh replay ciphertext and rate-limit buckets and remove
-expired session families. Delayed cleanup does not extend token validity.
+timer) to erase expired refresh replay ciphertext and remove expired session
+families. Delayed cleanup does not extend token validity.
+
+## Admin accounts
+
+Admin listing, creation, role/active/scouter-level updates, and session revocation
+are implemented over HTTP. See `ACCOUNTS.md` for request/response shapes, last-admin
+protection, and encrypted initial-passphrase replay. Role changes and deactivation
+revoke all HTTP sessions; users must sign in again. MQTT and push cleanup remain
+pending.
+
+## Metadata and version checks
+
+Public `/api/v1/meta` and client-version enforcement are implemented; see `META.md`.
+Auth endpoints are exempt from the version gate. Other API calls require a valid
+`X-Client-Version` header, including `/me` and admin endpoints.
 
 ## Remaining contract work
 
-This is not yet the complete auth contract: durable seven-day Idempotency-Key
-response replay, guest/event access, admin HTTP endpoints, self-service password
-changes, `/meta` and client-version gating, push-subscription cleanup, and MQTT
+This is not yet the complete auth contract: seven-day credential-response replay
+for login/refresh, guest/event access, self-service password
+changes (deferred by the owner), push-subscription cleanup, and MQTT
 session/ACL integration remain. Do not advertise these capabilities or connect the
 production PWA yet. Account resets invalidate HTTP access immediately; future MQTT
-connections must enforce expiry/revocation independently. Team number is returned
-as null until team settings exist.
+connections must enforce expiry/revocation independently. Login, refresh, and /me
+return the global team number, or null while unset; see `SETTINGS.md`.
 
 The PostgreSQL integration tests cover secure cookies, private-key exclusion from
 JWKS, concurrent refresh replay, expired grace, per-device logout, account disable,
-password-reset invalidation, origin checks, sanitized errors, and login throttling.
+password-reset invalidation, origin checks, sanitized errors, and absence of account
+lockout counters. Docker proxy tests cover the site-wide limit, spoofed forwarding
+headers, CORS, error shape, Retry-After, and recovery after the window expires.

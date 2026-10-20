@@ -1,58 +1,14 @@
-import os
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from uuid import uuid4
 
-import pytest
-from alembic import command
-from alembic.config import Config
 from fastapi.testclient import TestClient
-from sqlalchemy import delete, select
+from sqlalchemy import select
 
 from app.auth import COOKIE
-from app.cli import create_admin, reset_password
-from app.config import Settings
-from app.db import make_engine, make_sessions
-from app.main import create_app
-from app.models import LoginBucket, RefreshSession, RefreshToken, User
-from app.security import digest_token, generate_keys, utcnow
-
-
-@pytest.fixture
-def auth(tmp_path, monkeypatch):
-    url = os.environ.get("TEST_DATABASE_URL")
-    if not url:
-        pytest.skip("Set TEST_DATABASE_URL to an isolated PostgreSQL test database")
-    monkeypatch.setenv("DATABASE_URL", url)
-    command.upgrade(Config("alembic.ini"), "head")
-    keys = tmp_path / "keys"
-    generate_keys(keys)
-    settings = Settings(
-        _env_file=None,
-        database_url=url,
-        auth_key_dir=keys,
-        pwa_origin="https://app.example.com",
-    )
-    engine = make_engine(settings)
-    sessions = make_sessions(engine)
-    username = f"alex-{uuid4()}"
-    with sessions.begin() as db:
-        user = create_admin(db, username, "Alex", "a strong test password")
-        user_id = user.id
-    app = create_app(settings)
-    body = {
-        "username": username,
-        "password": "a strong test password",
-        "deviceId": str(uuid4()),
-        "deviceName": "Test phone",
-    }
-    with TestClient(app, base_url="https://api.example.com") as client:
-        yield client, body, sessions
-    with sessions.begin() as db:
-        db.execute(delete(RefreshSession).where(RefreshSession.user_id == user_id))
-        db.execute(delete(User).where(User.id == user_id))
-        db.execute(delete(LoginBucket))
-    engine.dispose()
+from app.cli import reset_password
+from app.models import RefreshToken, User
+from app.security import digest_token, utcnow
 
 
 def login(auth):
@@ -129,11 +85,12 @@ def test_logout_is_device_scoped_and_repeatable(auth):
     first = login(auth)
     old_refresh = client.cookies.get(COOKIE)
     second = client.post("/api/v1/auth/login", json={**body, "deviceId": str(uuid4())})
+    key = str(uuid4())
     for _ in range(2):
         result = client.post(
             "/api/v1/auth/logout",
             json={"deviceId": body["deviceId"]},
-            headers=bearer(first),
+            headers={**bearer(first), "Idempotency-Key": key},
         )
         assert result.status_code == 204
     assert client.get("/api/v1/me", headers=bearer(first)).status_code == 401
@@ -199,15 +156,13 @@ def test_errors_do_not_leak_password_and_origin_is_checked(auth):
     )
 
 
-def test_rate_limit_persists_failed_attempts(auth):
+def test_login_has_no_account_specific_throttle(auth):
     client, body, _ = auth
-    for _ in range(10):
+    for _ in range(11):
         result = client.post("/api/v1/auth/login", json={**body, "password": "wrong"})
         assert result.status_code == 401
         assert result.json()["code"] == "invalid_credentials"
-    limited = client.post("/api/v1/auth/login", json=body)
-    assert limited.status_code == 429
-    assert int(limited.headers["retry-after"]) > 0
+    assert login(auth).status_code == 200
 
 
 def test_logout_cannot_target_another_device(auth):
@@ -217,8 +172,40 @@ def test_logout_cannot_target_another_device(auth):
         client.post(
             "/api/v1/auth/logout",
             json={"deviceId": str(uuid4())},
-            headers=bearer(response),
+            headers={**bearer(response), "Idempotency-Key": str(uuid4())},
         ).status_code
         == 403
     )
     assert client.get("/api/v1/me", headers=bearer(response)).status_code == 200
+
+
+def test_logout_requires_key_and_replay_still_checks_identity(auth):
+    client, body, sessions = auth
+    response = login(auth)
+    headers = bearer(response)
+    payload = {"deviceId": body["deviceId"]}
+    for extra in ({}, {"Idempotency-Key": "bad"}):
+        invalid = client.post(
+            "/api/v1/auth/logout", json=payload, headers={**headers, **extra}
+        )
+        assert invalid.status_code == 422
+        assert invalid.json()["errors"] == []
+    assert client.get("/api/v1/me", headers=headers).status_code == 200
+    headers["Idempotency-Key"] = str(uuid4())
+    first = client.post("/api/v1/auth/logout", json=payload, headers=headers)
+    assert first.status_code == 204
+    replay = client.post("/api/v1/auth/logout", json=payload, headers=headers)
+    assert replay.status_code == 204
+    assert "Max-Age=0" in replay.headers["set-cookie"]
+    changed = client.post(
+        "/api/v1/auth/logout", json={**payload, "extra": True}, headers=headers
+    )
+    assert changed.status_code == 422
+    assert changed.json()["code"] == "idempotency_key_reuse"
+    with sessions.begin() as db:
+        user = db.scalar(select(User).where(User.username == body["username"]))
+        user.active = False
+    assert (
+        client.post("/api/v1/auth/logout", json=payload, headers=headers).status_code
+        == 401
+    )

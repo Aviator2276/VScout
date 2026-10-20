@@ -9,11 +9,17 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.admin import router as admin_router
 from app.auth import router as auth_router
 from app.config import Settings
 from app.db import make_engine, make_sessions
 from app.errors import Problem, handle_problem, handle_validation
+from app.event_settings_api import router as event_settings_router
+from app.meta import ClientVersionMiddleware
+from app.meta import router as meta_router
 from app.security import Tokens
+from app.settings_api import router as settings_router
+from app.sync import router as sync_router
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -32,6 +38,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_exception_handler(Problem, handle_problem)
     app.add_exception_handler(RequestValidationError, handle_validation)
     app.include_router(auth_router)
+    app.include_router(admin_router)
+    app.include_router(meta_router)
+    app.include_router(sync_router)
+    app.include_router(settings_router)
+    app.include_router(event_settings_router)
+    app.add_middleware(ClientVersionMiddleware, minimum=settings.min_client_version)
     app.add_middleware(GZipMiddleware, minimum_size=1000)
     app.add_middleware(
         CORSMiddleware,

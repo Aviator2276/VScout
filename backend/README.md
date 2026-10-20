@@ -6,8 +6,8 @@ The VScout v2 server uses FastAPI, synchronous SQLAlchemy 2, Alembic, and Postgr
 
 Implemented: application factory, CORS/compression, request IDs, health endpoints,
 user schema, and initial migration. Subsequent slices add account tooling and basic
-authentication (see `AUTH.md`). The application API is not implemented yet; this is
-not a production-ready backend.
+authentication (see `AUTH.md`). The application API is partially implemented; this
+is not a production-ready backend. Later sections describe completed slices.
 
 From `backend/`, with PostgreSQL running:
 
@@ -63,6 +63,54 @@ apply migrations; do not point them at production):
 ```sh
 TEST_DATABASE_URL=postgresql+psycopg://user:password@localhost/vscout_test uv run pytest
 ```
+
+## Reference data
+
+Migration `0006` adds the required event, team, event-team, and match storage.
+Migration `0007` adds transactional change-log storage and internal reference
+upsert/delete services, including unchanged-import no-ops. The unrequested browse
+endpoints have been removed. See [`REFERENCE.md`](REFERENCE.md) for the implemented
+boundary. Migration `0008` adds the specified `/sync/changes` endpoint for these
+reference entities with persisted bootstrap snapshots and opaque cursors; see
+[`SYNC.md`](SYNC.md). Migration `0009` adds global team settings, and sync now also
+includes the user directory and private user settings. Required settings endpoints
+and admin change-log integration are covered in [`SETTINGS.md`](SETTINGS.md).
+Reference tables start empty. The operator `vscout import-tba <eventKey> --game-id
+<gameId>` command now imports TBA reference data; see [`IMPORTS.md`](IMPORTS.md)
+for credentials, atomicity, caching, and limits. Scheduled jobs, Statbotics/Nexus,
+MQTT import alerts/bulk resync, and scouting entities remain pending.
+Schedule `vscout prune-sync` hourly for expired snapshots.
+
+## Event settings
+
+Migration `0010` adds the required admin `PUT /api/v1/events/{eventKey}/settings`
+and event-scoped `eventSettings` sync. Event creation initializes defaults;
+reference re-imports preserve them. Guest codes are validated and unique among
+enabled events, with transactional revocation of bound guest session families.
+Guest login/reads and MQTT/push side effects remain unavailable. See
+[`EVENT_SETTINGS.md`](EVENT_SETTINGS.md) for details and remaining validation limits.
+
+## Metadata and client compatibility
+
+Public `/api/v1/meta` reports the compatibility floor and only implemented
+capabilities. Other API calls outside `/auth/*` require `X-Client-Version`.
+Configure `MIN_CLIENT_VERSION` (default `2.0.0-alpha.0`); see [`META.md`](META.md)
+for SemVer rules, exemptions, and error responses. Self-service password changes
+are deferred; operator password resets remain available.
+
+## Admin HTTP accounts
+
+Migration `0005` adds admin account listing/creation/patch/session-revocation APIs,
+last-admin protection, JSON user settings, and encrypted passphrase replay. See
+[`ACCOUNTS.md`](ACCOUNTS.md) for schemas, security behavior, and pending MQTT
+integration.
+
+## Durable write replay
+
+Migration `0004` adds seven-day per-user Idempotency-Key response storage. Logout
+is the first integrated endpoint and now requires the key. The shared runner,
+transaction rules, cleanup command, and remaining login/refresh boundary are in
+[`IDEMPOTENCY.md`](IDEMPOTENCY.md).
 
 **Start with [`REQUIREMENTS.md`](REQUIREMENTS.md).** It lists what the server must do so the
 VScout PWA (in `../app`) works offline, syncs correctly, and gets real-time updates and push

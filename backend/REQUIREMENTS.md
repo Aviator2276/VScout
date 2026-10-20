@@ -8,6 +8,14 @@
 > discovered at runtime through `GET /meta` → `capabilities` (section 2.2), and the app degrades
 > gracefully when one is missing. Tell the frontend lead what you changed; don't silently diverge.
 
+**Deployment override — HTTP rate limiting:** the owner chose a single site-wide
+Caddy sliding-window limiter instead of endpoint-specific account/device counters.
+The initial default is 3,000 HTTP requests/minute per source IPv4 address or IPv6
+/64, configurable for venue traffic. This supersedes the endpoint-specific limits
+below (login, guest codes, push rotation/test); their HTTP 429 response contract
+still applies. It does not limit MQTT messages or provide targeted brute-force
+protection. See `AUTH.md` and `deploy/README.md` for implementation and trade-offs.
+
 **Audience:** whoever builds the VScout server.
 **Status:** v2 (2026-10-01, round 3: MQTT request/response, guest login, reactions, admin-set team
 number, push rules, capabilities).
@@ -124,6 +132,10 @@ enough.
 | 5xx / 503 + `Retry-After` | any | Retries later with the **same** Idempotency-Key |
 
 ### 2.2 Version gate
+
+Implemented HTTP policy: `META.md` documents strict SemVer validation, missing or
+invalid headers (422), and operational/preflight exemptions. MQTT status remains
+pending; no optional capabilities or game schemas are advertised yet.
 
 - `GET /meta` (no auth) → `{ apiVersion: 1, minClientVersion, serverTime, activeGameId, gameSchemaVersions: { [gameId]: number[] }, capabilities }`.
 - **`capabilities`** tells the app which optional features exist. A missing key means "not
@@ -267,6 +279,12 @@ can detect drift between the server and the app.
 
 ### 5.1 Entities
 
+Implementation status: `REFERENCE.md` documents storage and transactional
+change-log writes for event, team, eventTeam, and match. Supplemental browse
+endpoints were removed because they were not requested. `/sync/changes` now serves
+these four reference entities (see `SYNC.md`). Provider imports and other entities
+remain pending.
+
 | `entity` (wire name) | Scope | Owner | Client-writable | Unique per (natural key) | Source |
 |---|---|---|---|---|---|
 | `event` | global | server | no | eventKey | TBA |
@@ -305,6 +323,11 @@ Records holding season data (`scoutEntry`, `pitScouting`, `postScouting`, `allia
 - Advertise supported versions in `GET /meta` → `gameSchemaVersions`.
 
 ### 5.3 Event settings (admin singleton per event)
+
+**Implementation status:** event-settings writes, event-scoped sync, default
+initialization, guest-code validation/uniqueness, and bound-session revocation
+are implemented in `EVENT_SETTINGS.md`. Guest login/reads, MQTT/push side effects,
+game-specific validation, and picklist integration remain pending.
 
 Includes:
 - `followedPicklistId`: one user's picklist that the team follows. It's a pointer, not a copy.
@@ -387,6 +410,12 @@ published on `vscout/global/data/teamSettings`.
 ## 6. Reading: the sync API (MUST)
 
 ### 6.1 `GET /sync/changes`
+
+Implementation status: `SYNC.md` documents global event/team/user/teamSettings,
+caller-private userSettings, and event-scoped eventTeam/match, with persisted
+bootstrap snapshots, opaque cursors, and expiry. `SETTINGS.md` covers settings
+writes and account change-log integration. Other entities and guest access are
+explicitly rejected until implemented; the full contract below remains the target.
 
 | Param | Meaning |
 |---|---|
@@ -488,6 +517,12 @@ Every client write is a **request**: an HTTP request, or the identical MQTT RPC 
 **Clients never publish data to fan-out topics** and never fire-and-forget a write.
 
 ### 7.1 Idempotency
+
+Implementation status: the shared durable runner, logout, and admin account
+integrations exist. Account creation responses use encrypted replay storage.
+Login/refresh credential replay and future application endpoints are not covered
+yet; see `IDEMPOTENCY.md` for the current boundary and exact-byte fingerprint rules.
+The following remains the target contract.
 
 - Every `POST`/`PUT`/`PATCH`/`DELETE` carries `Idempotency-Key: <uuid>`.
 - The server stores `(userId, key) → (request hash, status, response body)` for **at least 7 days**.
@@ -943,6 +978,11 @@ The old `/scout/messages/…` and `/scout/announcements` paths still redirect in
 ---
 
 ## 11. External data imports (TBA, Statbotics, FRC Nexus)
+
+**Implementation status:** the one-shot operator TBA import is implemented in
+`IMPORTS.md`, with validated normalization, atomic change-log writes, and
+unchanged-import suppression. Scheduled jobs, durable caching/backoff across
+processes, Statbotics/Nexus, MQTT bulk-resync and failure alerts remain pending.
 
 The app never calls these services. The backend imports their data and serves it through the change log.
 

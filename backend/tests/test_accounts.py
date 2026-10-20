@@ -44,6 +44,7 @@ def test_create_admin_and_reset(session):
     reset_password(session, "alex", "replacement password")
     session.flush()
     assert user.auth_version == 2
+    assert user.rev == 2
     assert password_hasher.verify("replacement password", user.password_hash)
 
 

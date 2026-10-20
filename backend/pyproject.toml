@@ -12,10 +12,12 @@ dependencies = [
   "pwdlib[argon2]>=0.2,<1",
   "pyjwt[crypto]>=2.10,<3",
   "cryptography>=44",
+  "semver>=3,<4",
+  "httpx>=0.28,<1",
 ]
 
 [dependency-groups]
-dev = ["pytest>=8,<10", "httpx>=0.28,<1", "ruff>=0.11,<1"]
+dev = ["pytest>=8,<10", "ruff>=0.11,<1"]
 
 [project.scripts]
 vscout = "app.cli:main"
