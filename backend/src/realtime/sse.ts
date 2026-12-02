@@ -10,7 +10,14 @@ interface Conn {
   viewer: Viewer
   scopes: Set<string>
   expiresAt: number
+  /** the session behind the token is still live (not revoked, signed out or deactivated) */
+  isLive: () => boolean
 }
+
+/** a client this far behind is dropped; it reconnects and catches up through /sync/changes */
+const MAX_BUFFERED = 1024 * 1024
+const MAX_PER_USER = 6
+const MAX_TOTAL = 5_000
 
 export class SseHub {
   private conns = new Set<Conn>()
@@ -28,9 +35,17 @@ export class SseHub {
     return this.conns.size
   }
 
-  open(res: ServerResponse, viewer: Viewer, syncScopes: string[], expiresAt: number) {
+  /** Opens a stream, or returns false when the server or this user has too many open. */
+  canOpen(userId: string): boolean {
+    if (this.conns.size >= MAX_TOTAL) return false
+    let mine = 0
+    for (const c of this.conns) if (c.viewer.id === userId) mine++
+    return mine < MAX_PER_USER
+  }
+
+  open(res: ServerResponse, viewer: Viewer, syncScopes: string[], expiresAt: number, isLive: () => boolean = () => true) {
     const scopes = new Set(syncScopes.flatMap((s) => logScopesFor(s, viewer)))
-    const conn: Conn = { res, viewer, scopes, expiresAt }
+    const conn: Conn = { res, viewer, scopes, expiresAt, isLive }
     res.writeHead(200, {
       "Content-Type": "text/event-stream; charset=utf-8",
       "Cache-Control": "no-cache, no-transform",
@@ -46,8 +61,9 @@ export class SseHub {
   private ping() {
     const now = this.now()
     for (const c of this.conns) {
-      // the token behind the stream expired: close it, the client reconnects with a new token
-      if (c.expiresAt <= now) {
+      // the token behind the stream expired, or its session was revoked: close it (the client
+      // reconnects with a new token, or finds out it was signed out)
+      if (c.expiresAt <= now || !c.isLive()) {
         c.res.end()
         this.conns.delete(c)
       } else c.res.write(": ping\n\n")
@@ -67,6 +83,10 @@ export class SseHub {
           sent.add(ch.envelope)
           c.res.write(`data: ${JSON.stringify(ch.envelope)}\n\n`)
         }
+      }
+      if (c.res.writableLength > MAX_BUFFERED) {
+        c.res.destroy()
+        this.conns.delete(c)
       }
     }
   }

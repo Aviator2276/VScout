@@ -3,9 +3,11 @@
 import { randomBytes, randomInt, scrypt, timingSafeEqual } from "node:crypto"
 import { WORDS } from "./wordlist.js"
 
+// OWASP's scrypt setting for N=2^15: r=8, p=3 (older hashes with p=1 still verify and are
+// upgraded on the next successful login, see needsRehash)
 const N = 1 << 15
 const r = 8
-const p = 1
+const p = 3
 const KEYLEN = 32
 const MAXMEM = 64 * 1024 * 1024
 
@@ -30,6 +32,12 @@ export async function verifyPassword(password: string, stored: string): Promise<
   const expected = Buffer.from(hash, "base64url")
   const key = await derive(password, Buffer.from(salt, "base64url"), Number(n), Number(rr), Number(pp))
   return key.length === expected.length && timingSafeEqual(key, expected)
+}
+
+/** True when a stored hash uses weaker parameters than new hashes do. */
+export function needsRehash(stored: string): boolean {
+  const parts = stored.split("$")
+  return parts[0] !== "scrypt" || Number(parts[1]) < N || Number(parts[2]) < r || Number(parts[3]) < p
 }
 
 /** A dummy verify so unknown usernames take as long as known ones. */

@@ -108,7 +108,16 @@ export async function applyChange(
 
   // 2. the rev rule: never write an equal or older revision (an identical put re-fires live queries)
   const localRev = Math.max(row?.rev ?? -1, tomb?.rev ?? -1)
-  if (change.rev <= localRev) return "stale"
+  // one exception: an upsert at the same rev as a server tombstone wins. A record that moves
+  // between scopes (a private comment made public) is retired in one scope and upserted in another
+  // at the same rev, and the two scopes can arrive in either order; a real delete is always a
+  // newer rev than the last upsert, so this never resurrects a deleted record
+  const sameRevMove =
+    change.op === "upsert" &&
+    !row &&
+    tomb?.rev === change.rev &&
+    tomb.syncState === "synced"
+  if (change.rev <= localRev && !sameRevMove) return "stale"
 
   // 3. our own write echoed back (ADR-017)
   if (change.opId) {

@@ -94,6 +94,8 @@ export async function authRoutes(api: FastifyInstance, ctx: Ctx) {
       if (!(await verifyPassword(parsed.data.currentPassword, u.password_hash))) throw problem(422, "invalid_credentials")
       await s.users.setPassword(p.id, parsed.data.newPassword)
       s.auth.loginLimiter.reset(`pw:${p.id}`)
+      // whoever else held a session (e.g. the reason for the change) is signed out; this one stays
+      s.sessions.revokeOthers(p.id, p.sid)
       return { status: 204, body: null }
     }
     if (req.headers["idempotency-key"]) return ctx.idem(req, reply, p, run)

@@ -77,6 +77,8 @@ const same = (a: LogTarget, b: LogTarget) => a.scope === b.scope && a.audience =
  */
 export function lostTargets(before: LogTarget[], after: LogTarget[]): LogTarget[] {
   const keeper = after.find((t) => t.scope.startsWith("user:"))?.scope.slice(5)
+  // (a private comment made public still retires the author's user-scope copy at the same rev as
+  // the event-wide upsert; clients let an upsert beat a same-rev delete, see apply-envelope)
   return before
     .filter((b) => !after.some((a) => same(a, b)))
     .map((t) => (keeper ? { ...t, excludeUser: keeper } : t))

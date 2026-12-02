@@ -79,6 +79,31 @@ describe("applyEnvelope: the rev rule", () => {
     ).toEqual(["applied"])
     expect(await db.tombstones.get(["comment", c.id])).toBeUndefined()
   })
+
+  it("lets an upsert beat a same-rev delete (a private comment made public, scopes in either order)", async () => {
+    const db = createTestDb()
+    const { applyCtx } = testDeps(db)
+    const c = wireComment({ rev: 1 })
+    await applyChanges([change("comment", c)], applyCtx)
+    // the user scope retires the private copy before the event scope delivers the public one
+    await applyChanges(
+      [change("comment", { ...c, rev: 2 }, { op: "delete" })],
+      applyCtx
+    )
+    expect(
+      await applyChanges([change("comment", { ...c, rev: 2 })], applyCtx)
+    ).toEqual(["applied"])
+    expect(await db.comments.get(c.id)).toMatchObject({ rev: 2 })
+    expect(await db.tombstones.get(["comment", c.id])).toBeUndefined()
+    // the other order: the delete arrives second and is stale
+    expect(
+      await applyChanges(
+        [change("comment", { ...c, rev: 2 }, { op: "delete" })],
+        applyCtx
+      )
+    ).toEqual(["stale"])
+    expect(await db.comments.get(c.id)).toMatchObject({ rev: 2 })
+  })
 })
 
 describe("applyEnvelope: local edits", () => {

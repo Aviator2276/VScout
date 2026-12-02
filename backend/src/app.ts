@@ -40,7 +40,7 @@ export interface Ctx {
 
 /** Endpoints outside the version gate (REQUIREMENTS §2.2) and the HTTP-only list (§9.10). */
 const UNGATED = [/^\/auth\//, /^\/meta(\/|$)/, /^\/media-files\//, /^\/\.well-known\//]
-export const HTTP_ONLY = [/^\/auth\//, /^\/events\/[^/]+\/media$/, /^\/media-files\//, /^\/push\/subscriptions\/rotate$/, /^\/sync\/stream$/]
+export { HTTP_ONLY } from "./lib/http-only.js"
 
 export async function buildApp(s: Services): Promise<{ app: FastifyInstance; ctx: Ctx }> {
   const config = s.config
@@ -59,7 +59,11 @@ export async function buildApp(s: Services): Promise<{ app: FastifyInstance; ctx
               }),
             },
           },
-    trustProxy: config.TRUST_PROXY,
+    // a hop count trusts that many proxies nearest the server (Fastify's typings only take a function)
+    trustProxy:
+      typeof config.TRUST_PROXY === "number"
+        ? ((hops: number) => (_addr: string, i: number) => i < hops)(config.TRUST_PROXY)
+        : config.TRUST_PROXY,
     bodyLimit: 2 * 1024 * 1024,
     genReqId: () => uuidv7(),
     requestIdHeader: false,

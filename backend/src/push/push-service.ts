@@ -195,6 +195,16 @@ export class PushService {
       // an endpoint belongs to one device: move it if it was registered elsewhere
       this.db.run("DELETE FROM push_subscriptions WHERE endpoint = ? AND device_id <> ?", subscription.endpoint, deviceId)
       const existing = this.db.get<SubscriptionRow>("SELECT * FROM push_subscriptions WHERE device_id = ?", deviceId)
+      // a device id isn't secret: another user may take it over only once its owner's session there ended
+      if (existing && existing.user_id !== userId) {
+        const ownerLive = this.db.get(
+          "SELECT 1 FROM refresh_families WHERE user_id = ? AND device_id = ? AND revoked_at IS NULL AND expires_at > ?",
+          existing.user_id,
+          deviceId,
+          now
+        )
+        if (ownerLive) throw problem(409, "device_in_use", { detail: "This device id belongs to another signed-in user" })
+      }
       this.db.run(
         `INSERT INTO push_subscriptions (device_id, user_id, endpoint, p256dh, auth, platform, created_at, last_seen_at, failures)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)
