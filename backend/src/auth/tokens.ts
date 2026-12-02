@@ -10,7 +10,14 @@ import { sha256 } from "../lib/json.js"
 import { problem } from "../lib/problem.js"
 import type { AclRule } from "./acl.js"
 
-export type TokenRole = "admin" | "scouter" | "guest" | "service"
+export type TokenRole = "admin" | "scouter" | "guest" | "service" | "platform"
+
+/** The team a TokenService signs for and accepts (features/multi-team.md MT-8). */
+export interface TokenTeam {
+  number: number
+  /** tokens without `tid` (issued before multi-team) belong to the default team */
+  isDefault: boolean
+}
 
 export interface AccessClaims {
   sub: string
@@ -21,6 +28,8 @@ export interface AccessClaims {
   exp: number
   ek?: string
   acl?: AclRule[]
+  /** the team (multi-team); absent on server-admin tokens and on pre-upgrade tokens */
+  tid?: number
 }
 
 const ISSUER = "vscout"
@@ -34,7 +43,8 @@ export class TokenService {
     db: Db,
     private clock: Clock,
     private accessTtlSec: number,
-    pem?: string
+    pem?: string,
+    readonly team: TokenTeam | null = null
   ) {
     let keyPem = pem?.replace(/\\n/g, "\n")
     if (!keyPem) {
@@ -59,7 +69,8 @@ export class TokenService {
   async sign(claims: Omit<AccessClaims, "iat" | "exp">, ttlSec = this.accessTtlSec): Promise<{ token: string; expiresAt: number }> {
     const iat = Math.floor(this.clock.now() / 1000)
     const exp = iat + ttlSec
-    const token = await new SignJWT({ ...claims })
+    const withTeam = this.team && claims.role !== "platform" ? { ...claims, tid: this.team.number } : claims
+    const token = await new SignJWT({ ...withTeam })
       .setProtectedHeader({ alg: "RS256", kid: this.kid, typ: "JWT" })
       .setIssuer(ISSUER)
       .setIssuedAt(iat)
@@ -78,7 +89,14 @@ export class TokenService {
       })
       if (typeof payload.sub !== "string" || typeof payload.role !== "string" || typeof payload.sid !== "string")
         throw problem(401, "token_invalid")
-      return payload as unknown as AccessClaims
+      const c = payload as unknown as AccessClaims
+      // a server-admin token isn't any team's: the Guard answers it 403 role_required
+      if (this.team && c.role !== "platform") {
+        const tid = typeof c.tid === "number" ? c.tid : this.team.isDefault ? this.team.number : undefined
+        // one signing key serves every team: a token is only good for the team that issued it
+        if (tid !== this.team.number) throw problem(403, "team_mismatch", { detail: "This token belongs to another team" })
+      }
+      return c
     } catch (e) {
       if (e instanceof joseErrors.JWTExpired) throw problem(401, "token_expired")
       if (e instanceof Error && "status" in e) throw e

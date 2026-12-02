@@ -2,7 +2,7 @@
 // range support and CORS. Match videos (§8.2) answer an empty list until a video source exists.
 import { createHash } from "node:crypto"
 import { mkdirSync, writeFileSync } from "node:fs"
-import { join, resolve } from "node:path"
+import { join } from "node:path"
 import type { FastifyInstance } from "fastify"
 import fastifyStatic from "@fastify/static"
 import sharp from "sharp"
@@ -17,10 +17,10 @@ const MIME_EXT: Record<string, string> = { jpeg: "jpg", webp: "webp" }
 
 export async function mediaRoutes(api: FastifyInstance, ctx: Ctx) {
   const { s } = ctx
-  const memory = s.config.DATA_DIR === ":memory:"
-  const mediaDir = memory ? join(process.cwd(), ".test-media", String(process.pid)) : resolve(s.config.DATA_DIR, "media")
+  // per team (multi-team MT-1): DATA_DIR/teams/<n>/media, absolute
+  const mediaDir = s.mediaDir
   mkdirSync(mediaDir, { recursive: true })
-  const publicBase = `${s.config.PUBLIC_API_URL.replace(/\/+$/, "")}/api/v1/media-files`
+  const publicBase = s.mediaUrlBase
 
   await api.register(fastifyStatic, {
     root: mediaDir,

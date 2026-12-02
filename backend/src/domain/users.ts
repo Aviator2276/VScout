@@ -18,6 +18,8 @@ export interface UserRow {
   tokens_valid_after: number
   created_at: number
   updated_at: number
+  /** "Mentor", "Drive coach" (multi-team MT-13); a label, not a role */
+  title: string | null
 }
 
 export class Users {
@@ -61,13 +63,22 @@ export class Users {
       displayName: u.display_name,
       role: u.role,
       active: u.active === 1,
+      ...(u.title ? { title: u.title } : {}),
     }
     this.store.put("user", rec, { actorId, opId, source: actorId ? "client" : "system" })
     return rec
   }
 
   async create(
-    input: { username: string; displayName: string; role: "admin" | "scouter"; password?: string },
+    input: {
+      username: string
+      displayName: string
+      role: "admin" | "scouter"
+      password?: string
+      title?: string | null
+      /** a hash computed once for a batch sharing one password (createMany) */
+      passwordHash?: string
+    },
     actorId?: string,
     opId?: string
   ): Promise<{ user: Rec; passphrase: string }> {
@@ -78,7 +89,7 @@ export class Users {
       })
     if (this.byUsername(username)) throw problem(409, "username_taken", { current: null })
     const passphrase = input.password ?? generatePassphrase()
-    const hash = await hashPassword(passphrase)
+    const hash = input.passwordHash ?? (await hashPassword(passphrase))
     const now = this.store.now()
     const row: UserRow = {
       id: uuidv7(now),
@@ -90,29 +101,68 @@ export class Users {
       tokens_valid_after: 0,
       created_at: now,
       updated_at: now,
+      title: input.title?.trim() || null,
     }
     const user = this.store.tx(() => {
       if (this.byUsername(username)) throw problem(409, "username_taken", { current: null })
       this.db.run(
-        `INSERT INTO users (id, username, display_name, role, active, password_hash, tokens_valid_after, created_at, updated_at)
-         VALUES (?, ?, ?, ?, 1, ?, 0, ?, ?)`,
+        `INSERT INTO users (id, username, display_name, role, active, password_hash, tokens_valid_after, created_at, updated_at, title)
+         VALUES (?, ?, ?, ?, 1, ?, 0, ?, ?, ?)`,
         row.id,
         row.username,
         row.display_name,
         row.role,
         row.password_hash,
         now,
-        now
+        now,
+        row.title
       )
       return this.publish(row, actorId, opId)
     })
     return { user, passphrase }
   }
 
+  /**
+   * Many accounts with one common password (features/multi-team.md MT-12). The password is hashed
+   * once; a username that's taken or invalid is skipped, never failing the rest.
+   */
+  async createMany(
+    accounts: Array<{ username: string; displayName?: string; title?: string | null }>,
+    opts: { role: "admin" | "scouter"; password: string; title?: string | null },
+    actorId?: string,
+    opId?: string
+  ): Promise<{ created: Rec[]; skipped: Array<{ username: string; code: string }> }> {
+    const passwordHash = await hashPassword(opts.password)
+    const created: Rec[] = []
+    const skipped: Array<{ username: string; code: string }> = []
+    const seen = new Set<string>()
+    for (const [i, a] of accounts.entries()) {
+      const username = a.username.trim()
+      if (seen.has(username.toLowerCase())) {
+        skipped.push({ username, code: "duplicate_in_list" })
+        continue
+      }
+      seen.add(username.toLowerCase())
+      try {
+        const r = await this.create(
+          { username, displayName: a.displayName ?? "", role: opts.role, password: opts.password, passwordHash, title: a.title ?? opts.title ?? null },
+          actorId,
+          opId ? `${opId}:${i}` : undefined
+        )
+        created.push(r.user)
+      } catch (e) {
+        const code = (e as { code?: string }).code
+        if (code === "username_taken" || code === "validation_failed") skipped.push({ username, code: code === "validation_failed" ? "invalid_username" : code })
+        else throw e
+      }
+    }
+    return { created, skipped }
+  }
+
   /** Role / active changes. Never demotes or deactivates the last active admin (409 last_admin). */
   update(
     id: string,
-    patch: { role?: "admin" | "scouter"; active?: boolean; displayName?: string },
+    patch: { role?: "admin" | "scouter"; active?: boolean; displayName?: string; title?: string | null },
     actorId?: string,
     opId?: string
   ): { user: Rec; roleChanged: boolean; deactivated: boolean } {
@@ -130,21 +180,23 @@ export class Users {
         role,
         active: active ? 1 : 0,
         display_name: patch.displayName?.trim() || u.display_name,
+        title: patch.title === undefined ? u.title : patch.title?.trim() || null,
         updated_at: now,
       }
       const roleChanged = role !== u.role
       const deactivated = u.active === 1 && !active
       if (roleChanged || deactivated) next.tokens_valid_after = now
       this.db.run(
-        "UPDATE users SET role = ?, active = ?, display_name = ?, updated_at = ?, tokens_valid_after = ? WHERE id = ?",
+        "UPDATE users SET role = ?, active = ?, display_name = ?, title = ?, updated_at = ?, tokens_valid_after = ? WHERE id = ?",
         next.role,
         next.active,
         next.display_name,
+        next.title,
         now,
         next.tokens_valid_after,
         id
       )
-      const changed = roleChanged || deactivated || next.active !== u.active || next.display_name !== u.display_name
+      const changed = roleChanged || deactivated || next.active !== u.active || next.display_name !== u.display_name || next.title !== u.title
       const user = changed ? this.publish(next, actorId, opId) : (this.record(id) ?? this.publish(next, actorId, opId))
       return { user, roleChanged, deactivated }
     })

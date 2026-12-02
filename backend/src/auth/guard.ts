@@ -7,7 +7,7 @@ import { problem } from "../lib/problem.js"
 
 export interface Principal {
   id: string
-  role: Exclude<TokenRole, "service">
+  role: Exclude<TokenRole, "service" | "platform">
   sid: string
   cid: string
   deviceId: string
@@ -38,6 +38,8 @@ export class Guard {
   async fromToken(token: string): Promise<Principal> {
     const c = await this.tokens.verify(token)
     if (c.role === "service") throw problem(401, "token_invalid")
+    // the server admin manages teams, never a team's data (features/multi-team.md MT-4)
+    if (c.role === "platform") throw problem(403, "role_required", { detail: "Server admins can't use team endpoints" })
     if (!this.sessions.isLive(c.sid)) throw problem(401, "token_invalid", { detail: "Session ended" })
     if (c.role === "guest") {
       if (!c.ek || !this.settings.guestAccessEnabled(c.ek)) throw problem(401, "token_invalid", { detail: "Guest access ended" })

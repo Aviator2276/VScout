@@ -87,7 +87,7 @@ export async function buildApp(s: Services): Promise<{ app: FastifyInstance; ctx
   await app.register(cors, {
     origin: config.PWA_ORIGIN,
     credentials: true,
-    allowedHeaders: ["Authorization", "Idempotency-Key", "If-Match", "If-None-Match", "X-Client-Version", "Content-Type"],
+    allowedHeaders: ["Authorization", "Idempotency-Key", "If-Match", "If-None-Match", "X-Client-Version", "Content-Type", "X-VScout-Team"],
     exposedHeaders: ["Retry-After", "Date", "ETag", "X-Request-Id"],
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     maxAge: 600,

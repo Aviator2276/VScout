@@ -11,11 +11,16 @@ export interface MqttLinkOptions {
   username: string
   password: () => Promise<string>
   rpc: RpcServer | null
+  /** multi-team: the RPC server for a request topic (overrides `rpc`) */
+  rpcFor?: (topic: string) => Promise<RpcServer | null>
   onConnect?: () => void
   log?: (msg: string, err?: unknown) => void
 }
 
 export const RPC_SHARED_SUB = "$share/api/vscout/rpc/req/+/+"
+/** every non-default team's requests (vscout/t/<team>/rpc/req/<user>/<device>) */
+export const RPC_SHARED_SUB_TEAMS = "$share/api/vscout/t/+/rpc/req/+/+"
+const RPC_TOPIC = /^vscout\/(?:t\/\d{1,5}\/)?rpc\/req\/[^/]+\/[^/]+$/
 
 export class MqttConnection implements MqttLink {
   private client: MqttClient | null = null
@@ -44,7 +49,8 @@ export class MqttConnection implements MqttLink {
     this.client = client
     client.on("connect", () => {
       log("mqtt connected")
-      if (this.o.rpc) client.subscribe(RPC_SHARED_SUB, { qos: 1 }, (err) => err && log("rpc subscribe failed", err))
+      if (this.o.rpc || this.o.rpcFor)
+        client.subscribe([RPC_SHARED_SUB, ...(this.o.rpcFor ? [RPC_SHARED_SUB_TEAMS] : [])], { qos: 1 }, (err) => err && log("rpc subscribe failed", err))
       this.o.onConnect?.()
     })
     client.on("error", (err) => log("mqtt error", err.message))
@@ -55,11 +61,10 @@ export class MqttConnection implements MqttLink {
       })
     })
     client.on("message", (topic, payload, packet) => {
-      const rpc = this.o.rpc
-      if (!rpc || !topic.startsWith("vscout/rpc/req/")) return
+      if (!RPC_TOPIC.test(topic)) return
       const corr = packet.properties?.correlationData
-      void rpc
-        .handle(topic, payload, corr)
+      void (this.o.rpcFor ? this.o.rpcFor(topic) : Promise.resolve(this.o.rpc))
+        .then((rpc) => rpc?.handle(topic, payload, corr) ?? null)
         .then((reply) => {
           if (!reply) return
           return this.publish(reply.topic, reply.payload, {

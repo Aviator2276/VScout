@@ -1,6 +1,7 @@
 // Wires every component together. Tests build it with fakes (clock, push sender, fetch, no MQTT).
-import { join } from "node:path"
+import { join, resolve } from "node:path"
 import type { Config } from "./config.js"
+import { defaultTeam } from "./config.js"
 import { Db } from "./db/db.js"
 import { AuthService } from "./auth/auth-service.js"
 import { Guard } from "./auth/guard.js"
@@ -34,6 +35,23 @@ export interface ServiceOverrides {
   pushSender?: PushSender | null
   fetcher?: Fetcher
   log?: (msg: string, data?: unknown) => void
+  /** multi-team (features/multi-team.md): which team these services serve */
+  team?: TeamInfo
+  /** the team's folder (its vscout.db and media/); default DATA_DIR (single-team and tests) */
+  teamDir?: string
+  /** shared JWT and VAPID keys live here; default: the team's own database */
+  keyDb?: Db
+}
+
+export interface TeamInfo {
+  number: number
+  name: string
+  isDefault: boolean
+}
+
+/** The MQTT topic root of a team: the default team keeps `vscout/` so installed apps keep working. */
+export function topicRootFor(team: TeamInfo): string {
+  return team.isDefault ? "vscout/" : `vscout/t/${team.number}/`
 }
 
 export type Services = ReturnType<typeof createServices>
@@ -41,13 +59,20 @@ export type Services = ReturnType<typeof createServices>
 export function createServices(config: Config, o: ServiceOverrides = {}) {
   const clock = o.clock ?? systemClock
   const log = o.log ?? ((msg: string, data?: unknown) => console.log(`[vscout] ${msg}`, data ?? ""))
-  const dbPath = config.DATA_DIR === ":memory:" ? ":memory:" : join(config.DATA_DIR, "vscout.db")
+  const team: TeamInfo = o.team ?? { number: defaultTeam(config), name: config.TEAMS[0]?.name ?? "", isDefault: true }
+  const teamDir = o.teamDir ?? config.DATA_DIR
+  const memory = teamDir === ":memory:"
+  const dbPath = memory ? ":memory:" : join(teamDir, "vscout.db")
   const db = new Db(dbPath)
+  const keyDb = o.keyDb ?? db
+  const topicRoot = topicRootFor(team)
+  const mediaDir = memory ? join(process.cwd(), ".test-media", String(process.pid), String(team.number)) : resolve(teamDir, "media")
+  const mediaUrlBase = `${config.PUBLIC_API_URL.replace(/\/+$/, "")}/api/v1${team.isDefault ? "" : `/t/${team.number}`}/media-files`
   const store = new Store(db, clock)
   const bus = new Bus()
   const users = new Users(db, store)
   const sessions = new Sessions(db, clock, config.REFRESH_TTL_DAYS * 86_400_000)
-  const tokens = new TokenService(db, clock, config.ACCESS_TTL_SEC, config.JWT_PRIVATE_KEY)
+  const tokens = new TokenService(keyDb, clock, config.ACCESS_TTL_SEC, config.JWT_PRIVATE_KEY, team)
   const settings = new Settings(store, sessions, bus)
   const guard = new Guard(tokens, sessions, users, settings)
   const games = new GameRegistry(config.GAME_SCHEMA_VERSIONS, config.GAME_SCHEMAS_DIR)
@@ -55,15 +80,15 @@ export function createServices(config: Config, o: ServiceOverrides = {}) {
   const board = new AllianceBoard(store)
   const idempotency = new Idempotency(db, clock)
   const sync = new SyncReader(db, store)
-  const auth = new AuthService(db, clock, users, sessions, tokens, settings, bus, (m, d) => log(m, d))
+  const auth = new AuthService(db, clock, users, sessions, tokens, settings, bus, (m, d) => log(m, d), { number: team.number, name: team.name, topicRoot })
 
   // VAPID: from the environment, else generated once and kept in the database
   let vapidPublic = config.VAPID_PUBLIC_KEY
   let vapidPrivate = config.VAPID_PRIVATE_KEY
   if (!vapidPublic || !vapidPrivate) {
-    const stored = db.getMeta("vapid_keys")
+    const stored = keyDb.getMeta("vapid_keys")
     const keys = stored ? (JSON.parse(stored) as { publicKey: string; privateKey: string }) : generateVapidKeys()
-    if (!stored) db.setMeta("vapid_keys", JSON.stringify(keys))
+    if (!stored) keyDb.setMeta("vapid_keys", JSON.stringify(keys))
     vapidPublic = keys.publicKey
     vapidPrivate = keys.privateKey
   }
@@ -83,6 +108,7 @@ export function createServices(config: Config, o: ServiceOverrides = {}) {
     batchPush: true,
     changeStream: true,
     matchPush: !!config.NEXUS_API_KEY && push.enabled,
+    multiTeam: true,
   })
   const sysStatus = () => ({
     v: 1,
@@ -92,7 +118,7 @@ export function createServices(config: Config, o: ServiceOverrides = {}) {
     ts: iso(clock.now()),
     capabilities: capabilities(),
   })
-  const publisher = new Publisher(store, bus, clock, sysStatus, (m, e) => log(m, e))
+  const publisher = new Publisher(store, bus, clock, sysStatus, (m, e) => log(m, e), topicRoot)
 
   const http = new CachedFetcher(db, clock, o.fetcher)
   const importer = new Importer(db, store, settings, board, bus, http, clock, {
@@ -124,10 +150,15 @@ export function createServices(config: Config, o: ServiceOverrides = {}) {
     (m, e) => log(m, e)
   )
 
-  settings.ensureTeamSettings()
+  settings.ensureTeamSettings(team.number > 0 ? team.number : null)
 
   return {
     config,
+    team,
+    teamDir,
+    topicRoot,
+    mediaDir,
+    mediaUrlBase,
     clock,
     log,
     db,

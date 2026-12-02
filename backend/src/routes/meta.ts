@@ -51,6 +51,7 @@ export async function metaRoutes(api: FastifyInstance, ctx: Ctx) {
     activeGameId: s.config.ACTIVE_GAME_ID,
     gameSchemaVersions: s.config.GAME_SCHEMA_VERSIONS,
     capabilities: s.capabilities(),
+    team: { number: s.team.number, name: s.team.name },
   }))
 
   api.get("/meta/permissions", async () => ({ roles: PERMISSIONS }))

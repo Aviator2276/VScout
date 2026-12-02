@@ -53,7 +53,9 @@ export class AuthService {
     private tokens: TokenService,
     private settings: Settings,
     private bus: Bus,
-    private log: (msg: string, data?: Record<string, unknown>) => void = () => {}
+    private log: (msg: string, data?: Record<string, unknown>) => void = () => {},
+    /** multi-team: the team's MQTT topic root and its identity for session bodies */
+    private team: { number: number; name: string; topicRoot: string } = { number: 0, name: "", topicRoot: "vscout/" }
   ) {
     this.loginLimiter = new RateLimiter(clock, 10, 10 * 60_000)
     this.loginIpLimiter = new RateLimiter(clock, 60, 10 * 60_000)
@@ -72,7 +74,7 @@ export class AuthService {
       cid,
       sid: family.id,
       ...(ek ? { ek } : {}),
-      acl: aclFor(family.user_id, role, ek),
+      acl: aclFor(family.user_id, role, ek, this.team.topicRoot),
     })
     const teamNumber = this.settings.teamNumber()
     let user: Record<string, unknown>
@@ -81,7 +83,7 @@ export class AuthService {
     } else {
       const u = this.users.byId(family.user_id)
       if (!u) throw problem(401, "refresh_invalid")
-      user = { id: u.id, username: u.username, displayName: u.display_name, role: u.role, teamNumber }
+      user = { id: u.id, username: u.username, displayName: u.display_name, role: u.role, teamNumber, ...(u.title ? { title: u.title } : {}) }
     }
     return {
       body: {
@@ -89,6 +91,8 @@ export class AuthService {
         accessExpiresAt: iso(expiresAt),
         refreshExpiresAt: iso(refresh.expiresAt),
         user,
+        team: { number: this.team.number, name: this.team.name },
+        mqttTopicRoot: this.team.topicRoot,
         ...(ek ? { eventKey: ek } : {}),
         ...extra,
       },

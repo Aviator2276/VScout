@@ -147,6 +147,8 @@ const MIGRATIONS: string[] = [
     fetched_at INTEGER NOT NULL
   );
   `,
+  // multi-team (features/multi-team.md MT-13): an optional title shown next to the name ("Mentor")
+  `ALTER TABLE users ADD COLUMN title TEXT;`,
 ]
 
 export type Row = Record<string, SQLInputValue>
@@ -158,7 +160,10 @@ export class Db {
   private pending: AfterCommit[] = []
   private stmts = new Map<string, ReturnType<DatabaseSync["prepare"]>>()
 
-  constructor(path: string) {
+  constructor(
+    path: string,
+    private migrations: string[] = MIGRATIONS
+  ) {
     // the database holds password hashes and refresh-token hashes: owner-only
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
     this.raw = new DatabaseSync(path)
@@ -180,12 +185,13 @@ export class Db {
     let v = row?.v ?? 0
     if (!row) this.raw.prepare("INSERT INTO schema_version (v) VALUES (0)").run()
     // a database migrated by newer code (a rolled-back deploy): refuse rather than corrupt it
-    if (v > MIGRATIONS.length)
-      throw new Error(`Database schema v${v} is newer than this server (v${MIGRATIONS.length}); run the newer version`)
-    for (; v < MIGRATIONS.length; v++) {
+    const list = this.migrations
+    if (v > list.length)
+      throw new Error(`Database schema v${v} is newer than this server (v${list.length}); run the newer version`)
+    for (; v < list.length; v++) {
       this.raw.exec("BEGIN")
       try {
-        this.raw.exec(MIGRATIONS[v] ?? "")
+        this.raw.exec(list[v] ?? "")
         this.raw.prepare("UPDATE schema_version SET v = ?").run(v + 1)
         this.raw.exec("COMMIT")
       } catch (e) {

@@ -2,22 +2,39 @@
 // The recovery path when every admin is locked out. Run it with the server stopped, or at least
 // knowing that tokens already issued to the account stay valid until they expire.
 //
-//   npm run create-admin -- <username> [display name]
-//   (prints a generated passphrase once; set VSCOUT_ADMIN_PASSWORD to choose one instead)
+//   npm run create-admin -- [--team <number>] <username> [display name]
+//   (default team: DEFAULT_TEAM; prints a generated passphrase once; set VSCOUT_ADMIN_PASSWORD to
+//   choose one instead)
 import { loadConfig } from "../config.js"
 import { generatePassphrase } from "../lib/passwords.js"
-import { createServices } from "../services.js"
+import { TeamRegistry, openPlatformDb } from "../platform/registry.js"
 
 async function main() {
   // files we create (the database, its WAL, media, backups) are readable by this user only
   process.umask(0o077)
-  const [username, ...rest] = process.argv.slice(2)
-  if (!username) {
-    console.error("usage: create-admin <username> [display name]")
+  const args = process.argv.slice(2)
+  let teamArg: number | undefined
+  const t = args.indexOf("--team")
+  if (t >= 0) {
+    teamArg = Number(args[t + 1])
+    args.splice(t, 2)
+  }
+  const [username, ...rest] = args
+  if (!username || (teamArg !== undefined && !Number.isInteger(teamArg))) {
+    console.error("usage: create-admin [--team <number>] <username> [display name]")
     process.exit(2)
   }
   const config = loadConfig()
-  const s = createServices({ ...config, IMPORTS_ENABLED: false }, { log: () => {} })
+  const registry = new TeamRegistry({ ...config, IMPORTS_ENABLED: false }, openPlatformDb(config), { log: () => {} })
+  registry.migrateLegacy()
+  registry.ensureFromConfig()
+  const team = teamArg ?? registry.defaultTeam
+  if (!registry.get(team)) {
+    console.error(`No team ${team} on this server (teams: ${registry.list().map((r) => r.number).join(", ")})`)
+    process.exit(1)
+  }
+  const { s } = await registry.open(team)
+  console.log(`Team ${team}:`)
   const chosen = process.env.VSCOUT_ADMIN_PASSWORD
   const existing = s.users.byUsername(username)
   let passphrase: string
@@ -36,7 +53,8 @@ async function main() {
     console.log(`Created admin "${username}".`)
   }
   if (!chosen) console.log(`Passphrase (shown once): ${passphrase}`)
-  s.db.close()
+  await registry.closeAll()
+  registry.db.close()
 }
 
 main().catch((e: unknown) => {

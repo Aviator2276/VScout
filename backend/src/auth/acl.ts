@@ -14,9 +14,15 @@ const pub = (topic: string): AclRule => ({ permission: "allow", action: "publish
 /**
  * Rules for one user. Guests are narrowed to their own event (`ek`); staff use `+` for every event.
  */
-export function aclFor(userId: string, role: TokenRole, guestEventKey?: string): AclRule[] {
+export function aclFor(userId: string, role: TokenRole, guestEventKey?: string, topicRoot = "vscout/"): AclRule[] {
   if (role === "service")
     return [{ permission: "allow", action: "all", topic: "#" }]
+  if (topicRoot !== "vscout/") {
+    // another team's root (multi-team MT-9): the same rules under vscout/t/<team>/
+    return aclFor(userId, role, guestEventKey).map((r) =>
+      r.topic.startsWith("vscout/") ? { ...r, topic: topicRoot + r.topic.slice("vscout/".length) } : r
+    )
+  }
   const ev = role === "guest" && guestEventKey ? guestEventKey : "+"
   const rules: AclRule[] = [
     sub("vscout/sys/status"),

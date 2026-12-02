@@ -35,6 +35,25 @@ const list = z
       .filter(Boolean)
   )
 
+/** `2276:Team Name,1234` → [{ number: 2276, name: "Team Name" }, { number: 1234, name: "Team 1234" }] */
+const teams = z
+  .string()
+  .optional()
+  .transform((v, ctx): Array<{ number: number; name: string }> => {
+    const out: Array<{ number: number; name: string }> = []
+    for (const part of (v ?? "").split(",").map((s) => s.trim()).filter(Boolean)) {
+      const m = /^(\d{1,5})(?::(.+))?$/.exec(part)
+      if (!m) {
+        ctx.addIssue({ code: "custom", message: `"${part}" isn't <number> or <number>:<name>` })
+        return z.NEVER
+      }
+      const number = Number(m[1])
+      if (out.some((t) => t.number === number)) continue
+      out.push({ number, name: m[2]?.trim() || (number === 0 ? "Default team" : `Team ${number}`) })
+    }
+    return out.length ? out : [{ number: 0, name: "Default team" }]
+  })
+
 const envSchema = z.object({
   PORT: z.coerce.number().int().default(8080),
   HOST: z.string().default("0.0.0.0"),
@@ -93,6 +112,18 @@ const envSchema = z.object({
   /** events to track on first start (comma list); admins add more with POST /admin/events */
   TRACKED_EVENTS: list,
 
+  /** the teams this server hosts (features/multi-team.md MT-3); created on start if missing */
+  TEAMS: teams,
+  /** the team for requests that name none (default: the first in TEAMS) */
+  DEFAULT_TEAM: z.coerce.number().int().min(0).max(99999).optional(),
+  /** the server admin (MT-4): manages teams, never reads their data */
+  PLATFORM_ADMIN_USERNAME: z.string().optional(),
+  PLATFORM_ADMIN_PASSWORD: z.string().optional(),
+  /** GET /teams lists team numbers and names for the sign-in picker (MT-7) */
+  PUBLIC_TEAM_LIST: bool(true),
+  /** days a team marked for deletion stays exportable before its files are deleted (MT-14) */
+  TEAM_DELETE_GRACE_DAYS: z.coerce.number().int().min(0).default(30),
+
   BOOTSTRAP_ADMIN_USERNAME: z.string().optional(),
   BOOTSTRAP_ADMIN_PASSWORD: z.string().optional(),
 })
@@ -111,7 +142,19 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     const { errors } = productionChecks(parsed.data, env)
     if (errors.length) throw new Error(`Invalid production configuration:\n${errors.map((e) => `  ${e}`).join("\n")}`)
   }
-  return parsed.data
+  const c = parsed.data
+  if (c.DEFAULT_TEAM !== undefined && !c.TEAMS.some((t) => t.number === c.DEFAULT_TEAM))
+    throw new Error(`Invalid configuration:\n  DEFAULT_TEAM: ${c.DEFAULT_TEAM} isn't in TEAMS`)
+  if (!!c.PLATFORM_ADMIN_USERNAME !== !!c.PLATFORM_ADMIN_PASSWORD)
+    throw new Error("Invalid configuration:\n  PLATFORM_ADMIN_USERNAME and PLATFORM_ADMIN_PASSWORD go together")
+  if (c.PLATFORM_ADMIN_PASSWORD && c.PLATFORM_ADMIN_PASSWORD.length < 12)
+    throw new Error("Invalid configuration:\n  PLATFORM_ADMIN_PASSWORD must be at least 12 characters")
+  return c
+}
+
+/** The team that answers requests naming none (features/multi-team.md MT-3). */
+export function defaultTeam(c: Config): number {
+  return c.DEFAULT_TEAM ?? c.TEAMS[0]?.number ?? 0
 }
 
 /**

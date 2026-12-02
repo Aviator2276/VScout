@@ -43,7 +43,9 @@ export class Publisher {
     bus: Bus,
     private clock: Clock,
     private sysStatus: () => Record<string, unknown>,
-    private log: (msg: string, err?: unknown) => void = () => {}
+    private log: (msg: string, err?: unknown) => void = () => {},
+    /** the team's topic root (multi-team MT-9); topics are built as `vscout/…` and re-rooted on send */
+    private topicRoot = "vscout/"
   ) {
     store.onCommit((b) => this.onBatch(b))
     bus.on("inbox", (e) => this.send({ topic: `vscout/user/${e.userId}/inbox`, payload: JSON.stringify(e.payload), opts: { qos: 1 } }))
@@ -173,13 +175,14 @@ export class Publisher {
       this.failures++
       return
     }
-    link.publish(m.topic, m.payload, m.opts).then(
+    const topic = this.topicRoot === "vscout/" ? m.topic : this.topicRoot + m.topic.slice("vscout/".length)
+    link.publish(topic, m.payload, m.opts).then(
       () => {
         this.published++
       },
       (err: unknown) => {
         this.failures++
-        this.log(`publish to ${m.topic} failed`, err)
+        this.log(`publish to ${topic} failed`, err)
       }
     )
   }

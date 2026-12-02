@@ -43,10 +43,11 @@ export class Settings {
     })
   }
 
-  ensureTeamSettings(): void {
+  /** `seed`: the team number a new team starts with (multi-team; team 0 has none) */
+  ensureTeamSettings(seed: number | null = null): void {
     this.store.tx(() => {
       if (!this.store.get("teamSettings", "team"))
-        this.store.put("teamSettings", { id: "team", rev: 1, updatedAt: iso(this.store.now()), teamNumber: null }, { source: "system" })
+        this.store.put("teamSettings", { id: "team", rev: 1, updatedAt: iso(this.store.now()), teamNumber: seed }, { source: "system" })
     })
   }
 

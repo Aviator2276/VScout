@@ -69,16 +69,19 @@ export class RpcServer {
     private guard: Guard,
     private inject: Inject,
     private rpcSecret: string,
-    private now: () => number = Date.now
+    private now: () => number = Date.now,
+    /** the team's topic root (multi-team MT-9): `vscout/` or `vscout/t/<team>/` */
+    private topicRoot = "vscout/"
   ) {}
 
   /** Handles one request message; returns the reply to publish (or null to drop it). */
   async handle(topic: string, payload: Buffer, correlationData?: Buffer): Promise<RpcReply | null> {
-    const m = /^vscout\/rpc\/req\/([^/]+)\/([^/]+)$/.exec(topic)
+    if (!topic.startsWith(`${this.topicRoot}rpc/req/`)) return null
+    const m = /^([^/]+)\/([^/]+)$/.exec(topic.slice(`${this.topicRoot}rpc/req/`.length))
     if (!m) return null
     const [, userId, deviceId] = m as unknown as [string, string, string]
-    // replies only ever go to the requester's own response topic
-    const replyTopic = `vscout/rpc/res/${userId}/${deviceId}`
+    // replies only ever go to the requester's own response topic, under the same team root
+    const replyTopic = `${this.topicRoot}rpc/res/${userId}/${deviceId}`
     const respond = (id: string, status: number, body: unknown, headers: Record<string, string> = {}): RpcReply => ({
       topic: replyTopic,
       payload: JSON.stringify({

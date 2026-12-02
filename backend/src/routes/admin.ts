@@ -13,6 +13,24 @@ const createUserBody = z.object({
   username: z.string().min(2).max(40),
   displayName: z.string().max(60).optional().default(""),
   role: z.enum(["admin", "scouter"]).default("scouter"),
+  title: z.string().trim().max(40).nullable().optional(),
+})
+
+/** many accounts with one common password (features/multi-team.md MT-12) */
+export const bulkUsersBody = z.object({
+  role: z.enum(["admin", "scouter"]).default("scouter"),
+  password: z.string().min(8).max(200),
+  title: z.string().trim().max(40).nullable().optional(),
+  accounts: z
+    .array(
+      z.object({
+        username: z.string().min(1).max(40),
+        displayName: z.string().max(60).optional(),
+        title: z.string().trim().max(40).nullable().optional(),
+      })
+    )
+    .min(1)
+    .max(200),
 })
 
 const patchUserBody = z.object({
@@ -20,6 +38,7 @@ const patchUserBody = z.object({
   active: z.boolean().optional(),
   scouterLevel: z.enum(["new", "experienced"]).optional(),
   displayName: z.string().min(1).max(60).optional(),
+  title: z.string().trim().max(40).nullable().optional(),
 })
 
 const trackBody = z.object({
@@ -68,6 +87,16 @@ export async function adminRoutes(api: FastifyInstance, ctx: Ctx) {
       const created = await s.users.create(body, p.id, opId(req))
       s.settings.userSettings(String(created.user.id))
       return { status: 201, body: created, redact: ["passphrase"] }
+    })
+  })
+
+  api.post("/admin/users/bulk", async (req, reply) => {
+    const p = await admin(req)
+    return ctx.idem(req, reply, p, async () => {
+      const body = parse(bulkUsersBody, req.body)
+      const r = await s.users.createMany(body.accounts, { role: body.role, password: body.password, title: body.title ?? null }, p.id, opId(req))
+      for (const u of r.created) s.settings.userSettings(String(u.id))
+      return { status: 200, body: r }
     })
   })
 

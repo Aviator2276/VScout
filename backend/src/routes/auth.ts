@@ -9,11 +9,18 @@ import { PERMISSIONS } from "./meta.js"
 
 export const REFRESH_COOKIE = "vscout_refresh"
 
+/** One refresh cookie per team, so a phone can stay signed in to two (multi-team MT-10). The
+ * default team keeps the original name, so apps installed before the upgrade stay signed in. */
+export function refreshCookieName(team: { number: number; isDefault: boolean }): string {
+  return team.isDefault ? REFRESH_COOKIE : `${REFRESH_COOKIE}_t${team.number}`
+}
+
 export async function authRoutes(api: FastifyInstance, ctx: Ctx) {
   const { s } = ctx
+  const COOKIE = refreshCookieName(s.team)
 
   const setCookie = (reply: FastifyReply, token: string, expiresAt: number) =>
-    reply.setCookie(REFRESH_COOKIE, token, {
+    reply.setCookie(COOKIE, token, {
       httpOnly: true,
       secure: s.config.COOKIE_SECURE,
       sameSite: "strict",
@@ -22,7 +29,7 @@ export async function authRoutes(api: FastifyInstance, ctx: Ctx) {
     })
 
   const clearCookie = (reply: FastifyReply) =>
-    reply.clearCookie(REFRESH_COOKIE, { path: "/api/v1/auth", httpOnly: true, secure: s.config.COOKIE_SECURE, sameSite: "strict" })
+    reply.clearCookie(COOKIE, { path: "/api/v1/auth", httpOnly: true, secure: s.config.COOKIE_SECURE, sameSite: "strict" })
 
   api.post("/auth/login", async (req, reply) => {
     const r = await s.auth.login(req.body, ctx.ip(req))
@@ -40,7 +47,7 @@ export async function authRoutes(api: FastifyInstance, ctx: Ctx) {
 
   api.post("/auth/refresh", async (req, reply) => {
     try {
-      const r = await s.auth.refresh(req.cookies[REFRESH_COOKIE])
+      const r = await s.auth.refresh(req.cookies[COOKIE])
       setCookie(reply, r.refresh.token, r.refresh.expiresAt)
       reply.header("Cache-Control", "no-store")
       return r.body
@@ -54,7 +61,7 @@ export async function authRoutes(api: FastifyInstance, ctx: Ctx) {
     const p = await ctx.auth(req)
     const body = (req.body ?? {}) as { deviceId?: unknown }
     const deviceId = typeof body.deviceId === "string" ? body.deviceId : p.deviceId || undefined
-    s.auth.logout(p.id, deviceId, req.cookies[REFRESH_COOKIE])
+    s.auth.logout(p.id, deviceId, req.cookies[COOKIE])
     s.sessions.revokeFamily(p.sid)
     clearCookie(reply)
     return reply.status(204).send()
@@ -69,10 +76,12 @@ export async function authRoutes(api: FastifyInstance, ctx: Ctx) {
     else {
       const u = s.users.byId(p.id)
       if (!u) throw problem(401, "token_invalid")
-      user = { id: u.id, username: u.username, displayName: u.display_name, role: u.role, teamNumber }
+      user = { id: u.id, username: u.username, displayName: u.display_name, role: u.role, teamNumber, ...(u.title ? { title: u.title } : {}) }
     }
     return {
       user,
+      team: { number: s.team.number, name: s.team.name },
+      mqttTopicRoot: s.topicRoot,
       permissions: PERMISSIONS[p.role],
       serverTime: iso(s.clock.now()),
       refreshExpiresAt: iso(family?.expires_at ?? s.clock.now()),
