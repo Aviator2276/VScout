@@ -1070,3 +1070,192 @@ compare behavior against it.
 5. Exact paths for the admin endpoints. The app's admin screens moved to Settings, but **these API
    paths don't change because of that**. Rename freely and tell the frontend lead.
 6. Which optional `capabilities` to ship first (`mqttRpc` is strongly recommended).
+
+---
+
+## 16. Production readiness (Node/Fastify server, 2026-12 review)
+
+What the shipped server in `src/` does for production, and what a deployment must provide. The
+deploy kit is in `deploy/` (see `README.md` for the walkthrough).
+
+### 16.1 Deployment MUSTs (the server refuses to start with `NODE_ENV=production` otherwise)
+
+| Setting | Why |
+|---|---|
+| `PUBLIC_API_URL` set and `https://` | media URLs and push links are built from it |
+| `PWA_ORIGIN` set | CORS allow-list and push deep links |
+| `DATA_DIR` absolute | a relative path silently moves with the working directory |
+| `COOKIE_SECURE=true` | the refresh cookie must never travel over plain http |
+
+Logged as warnings at startup (SHOULD fix before an event): `JWT_PRIVATE_KEY` unset (the key lives
+in the DB, so a DB copy can mint tokens), VAPID keys unset, placeholder `VAPID_SUBJECT`, no
+`TBA_API_KEY`, no `MQTT_URL`, `TRUST_PROXY=true` (believes every forwarded hop; use the hop count).
+
+### 16.2 What the review changed (all covered by tests)
+
+**Auth and sessions**
+- Login is rate-limited *before* the password check (per user and per IP); a success refunds the IP
+  bucket. Guest codes have a server-wide limiter too, so codes can't be enumerated from many IPs.
+- scrypt `p` raised to 3; older hashes are upgraded on the next successful login.
+- Signing in on a device ends only *that user's* session on it. A password change signs out every
+  other session. A push subscription can't be taken over from a device another user is signed in on.
+- First-admin passphrase is never logged in production (written to `DATA_DIR/initial-admin-passphrase.txt`, mode 0600).
+- Generated passphrases (user create, reset) are redacted from the idempotency replay store.
+
+**Transport**
+- MQTT RPC refuses encoded/dotted paths and every HTTP-only route; per-user in-flight cap (8);
+  15 s timeout (504 `rpc_timeout`); bounded replay cache.
+- SSE: 6 streams per user, 5,000 total, slow consumers dropped at 1 MB buffered, a stream closes
+  when its session is revoked.
+- Rate-limiter memory is bounded (sweeps at 50k keys).
+- Headers: HSTS (when `COOKIE_SECURE`), `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy:
+  no-referrer`, `Cache-Control: private, no-store` on signed-in responses.
+- `TRUST_PROXY` takes a hop count (`1` behind one proxy) or an address list.
+
+**Data**
+- SQLite `synchronous=FULL` (an acknowledged write survives power loss), WAL size cap, and the
+  server refuses a database migrated by newer code (rolled-back deploy).
+- Data dir 0700, files 0600 (umask 077).
+- Sync delta cursor can no longer skip past the head.
+- A record moving between scopes (a private comment made public) no longer disappears for its
+  author: clients let an upsert beat a same-rev delete.
+- A scout entry's `matchKey` must belong to its event; DM channel ids must be canonical (sorted).
+- Photos are re-encoded: EXIF (GPS, device serials) stripped, rotation applied, decoding capped at 40 MP.
+- Change-log prune no longer overflows the stack on a large prune.
+
+**Operations**
+- Graceful shutdown (once-guarded, 10 s hard limit, waits for running import jobs); crash handlers.
+- `GET /api/v1/healthz` is public liveness only (`{ok, serverTime}`); the details moved to admin-only `GET /api/v1/admin/health`.
+- `npm run backup` — online `VACUUM INTO` copy, integrity-checked, rotated (`BACKUP_KEEP`, default 14).
+- `npm run create-admin -- <username>` — create an admin, or recover a locked-out account.
+- Adding an event while TBA is down answers 503 `source_unavailable` (retry), not "unknown event".
+- Import failures alert once on ok→failing, then hourly (not every 10 minutes).
+- Node pinned to 22.x (`.nvmrc`, `engines`); `npm start` loads `.env`.
+
+### 16.3 Known gaps (not fixed in this pass; none block a single-team event)
+
+| Area | Gap | Suggested fix |
+|---|---|---|
+| Idempotency | the stored reply is written after the write's transaction; a crash in between replays the write after 120 s (writes are rev-checked, so it answers 409, not a duplicate) | write the reply inside the same transaction |
+| Settings | `PUT` merges instead of replacing, and keeps client-sent meta fields | replace the document; strip `rev`/`updatedAt`/`updatedBy` |
+| Chat history | pages on `created_at` only; two messages in the same ms can be skipped | page on `(created_at, id)` |
+| Imports | matches/teams removed upstream stay; the HTTP cache is committed before the import that used it | soft-delete missing rows; store cache rows after a successful import |
+| Imports | `live` stays on after an event ends; Nexus shares TBA's job chain | auto-clear after `endDate`; separate chain |
+| Push | the sender sleeps while holding a limiter slot; small overshoot of the per-minute cap | release before backoff; reserve before send |
+| Push | alerts with no `eventKey` aren't published | publish to admins globally |
+| Privacy | guests can read the user directory (display names) | filter `users` scope for guests |
+| Media | deleting a photo record leaves the files | unlink on prune of the delete |
+| Broker | Mosquitto needs HTTP auth/ACL hooks the server doesn't expose | use EMQX (the deploy kit does) |
+| Logging | a few `console.log` calls outside the request logger | route through the app logger |
+| Monitoring | no metrics endpoint | Prometheus `/metrics` behind admin auth, or ship logs |
+
+### 16.4 Operations checklist before an event
+
+1. `docker compose up -d --build` on a VPS with DNS for the API domain; check `https://API_DOMAIN/api/v1/healthz`.
+2. Sign in as the first admin, change the passphrase, delete `initial-admin-passphrase.txt`.
+3. Add the event (Settings → Events, e.g. `2026gagr`); confirm teams and the schedule imported.
+4. Confirm the app shows "live" (MQTT connected) on two phones on cellular.
+5. Confirm a backup file appears in `BACKUP_DIR` and copy it off the server (rclone/restic).
+6. Keep `npm run create-admin` handy for lockouts.
+
+---
+
+## 17. Multi-tenancy: letting many teams use one deployment (proposal, for discussion)
+
+Today one deployment = one team. Nothing in the schema names a team; these single-team assumptions
+would have to change:
+
+- `teamSettings` is a global singleton (team number, name), read by auth, `/me` and the match scheduler.
+- Usernames are unique server-wide; the `users` scope (the directory) is readable by everyone.
+- `meta` holds the JWT key, VAPID keys, maintenance flag, pit maps and the sync horizon for "the" team.
+- `tracked_events`, guest codes, event settings, the alliance board and the audit log are keyed by event only.
+- Reference data (event, team) is global, but `eventTeam` and `match` live in `event:<ek>` next to team-owned scouting data.
+- MQTT ACLs use `vscout/event/+/…` (any event, no team).
+- The app has one `apiUrl` and one IndexedDB (`vscout2`).
+
+### 17.1 Three ways to do it
+
+| | A. Silo (a stack per team) | B. Database per team, one server (**recommended**) | C. Shared tables with `tenant_id` |
+|---|---|---|---|
+| Code change | none | moderate: a tenant router in front of today's services | large: every query, index and topic |
+| Isolation | total | strong: one SQLite file per team, nothing to forget in a `WHERE` | weakest: one missed filter leaks data |
+| Per-team backup / export / delete | copy a volume | copy / delete one file | careful scripted deletes |
+| Cost per extra team | a VPS + broker each | ~nothing (files open lazily) | ~nothing |
+| Cross-team features | hard | possible through a shared platform DB | easiest |
+| Good for | 2–5 teams, now | tens to low thousands of teams | very large scale |
+
+**Recommendation:** start with **A** for any team that wants it before the season (the deploy kit
+works as is), and build **B** as the real product. B reuses almost all of today's code because
+every service already takes a `Db` — a team is "the current server, pointed at another file".
+
+### 17.2 Design B in more detail
+
+**Platform DB** (`DATA_DIR/platform.db`), new and small:
+- `tenants(id, slug, team_number, name, status, created_at, plan)` — `slug` like `team2276`.
+- `tenant_domains(host, tenant_id)` — optional custom domains.
+- `platform_admins(user…)`, `signups`, `audit`.
+- Shared keys: one JWT signing key and one VAPID key pair for the whole platform (JWTs carry the tenant).
+- Shared reference cache: TBA/Statbotics/Nexus responses and the `event`, `team`, `match` reference records,
+  fetched **once per event for all teams** (one TBA call instead of N).
+
+**Tenant DBs** (`DATA_DIR/tenants/<tenantId>/vscout.db`) — exactly today's schema: users, scouting,
+picklists, comments, chat, settings, `teamSettings`, guest codes, push subscriptions, change log.
+Usernames become unique *per team*.
+
+**Request routing**
+- Resolve the tenant from the host (`team2276.vscout.app`), or from a team code entered at sign-in on a
+  shared domain (`app.vscout.app` → "Team number: 2276").
+- Access and refresh tokens gain a `tid` claim; every request checks `token.tid == resolved tenant`.
+- A `TenantRegistry` keeps an LRU of open `Services` per tenant (DB handle, settings, store, sync),
+  closing idle ones; SQLite opens in milliseconds, so a cold team costs one file open.
+- Jobs (imports, pruning, backups, match reminders) iterate tenants; imports read from the shared reference cache.
+
+**Realtime**
+- MQTT topics gain a tenant prefix: `vscout/t/<tid>/event/<ek>/…`, `vscout/t/<tid>/user/<id>/…`.
+  The token's ACL claim already scopes per user; it simply includes the prefix. Shared reference
+  updates (match results) publish per tenant that tracks the event (cheap: a few hundred tenants max per event).
+- SSE and Web Push are per tenant already once the services are per tenant.
+
+**App changes**
+- IndexedDB name per tenant (`vscout2:<tid>`), so one phone can belong to two teams without mixing data.
+- `apiUrl` stays one value; the tenant comes from the host or the sign-in team code.
+- MQTT topic builder (`lib/mqtt/topics.ts`) takes the tenant prefix from `/me`.
+- A "switch team" entry in Settings for people in more than one team (mentors, alliance partners).
+
+**Onboarding and administration**
+- Self-serve sign-up: team number + mentor email → verified (email link; optionally TBA team lookup) → tenant
+  created with its first admin. Minors are involved: collect the minimum, no public profiles.
+- Platform console (us): list tenants, suspend, export, delete, usage.
+- Per-team export (a zip of the SQLite file + media) and hard delete.
+- Per-tenant quotas: users, storage for photos, requests/minute.
+
+### 17.3 Phased plan
+
+| Phase | Scope | Size | Exit criteria |
+|---|---|---|---|
+| 0 | Silo deploys for early teams using `deploy/` | days | 2–3 teams running their own stack |
+| 1 | Tenant identity: platform DB, `tid` in tokens, tenant resolution, `TenantRegistry`, per-tenant DB files; migrate today's DB into tenant #1 | 2–3 weeks | two teams on one server, isolation tests pass (cross-tenant reads/writes/topics all 403/404) |
+| 2 | Realtime: tenant-prefixed topics and ACLs, per-tenant SSE/push; app DB per tenant and topic prefix | 1–2 weeks | live updates and push work for two tenants on one broker |
+| 3 | Shared reference data: one import per event for all tenants, fan-out to tracking tenants | 1–2 weeks | TBA calls independent of tenant count |
+| 4 | Onboarding: sign-up, verification, platform console, export/delete, quotas | 2–3 weeks | a new team self-onboards in under 5 minutes |
+| 5 | Collaboration (optional): scouting alliances (below) | 2+ weeks | two teams share match scouting at one event with explicit consent |
+
+### 17.4 Ideas beyond isolation
+
+- **Scouting alliances:** teams at the same event opt in to pool *match scouting* (not comments,
+  picklists or pit notes). Implemented as a grant (`tenant A shares scoutEntry for event E with B`)
+  and a read-only mirrored scope in the receiving tenant. Doubles coverage for small teams.
+- **Public team page:** a read-only, opt-in summary (robot photos, pit data) other teams can view during alliance selection.
+- **Shared game schemas:** the platform publishes the season's scouting form; teams customize on top.
+- **Mentor accounts across teams:** one login, membership in several tenants (needs a platform user table).
+- **Cross-event analytics per team:** the team's own history across events is already in its DB; add views.
+
+### 17.5 Questions to decide together
+
+1. Who are the first outside teams, and do they need it this season (→ Phase 0 now) or next?
+2. Tenant per *team number* only, or also for scouting groups / districts?
+3. Hosted by us (one platform) or a self-host option kept alive (silo) for teams that want their own?
+4. Sign-up gate: open, invite-only, or verified by a mentor email?
+5. Data sharing between teams: never, opt-in alliances, or public by default for some entities?
+6. Retention after a team leaves (export window, then delete)?
+7. Cost model: free, donations, sponsor-funded? (decides whether quotas and plans matter)
