@@ -13,6 +13,7 @@ import { List } from "@/components/list/list"
 import { Sheet } from "@/components/overlays/sheet"
 import { useToast } from "@/components/overlays/toaster"
 import { useUsers } from "@/features/admin/api/get-admin"
+import { BulkAccountsSheet } from "@/features/admin/components/bulk-accounts-sheet"
 import { useOnline } from "@/hooks/use-online"
 import { useAdminActions } from "@/lib/db/react/data-runtime"
 import type { UserRecord } from "@/lib/db/types"
@@ -23,7 +24,7 @@ export const Route = createFileRoute(
   validateSearch: z.object({
     q: z.string().max(60).optional().catch(undefined),
     role: z.enum(["admin", "scouter"]).optional().catch(undefined),
-    sheet: z.enum(["new"]).optional().catch(undefined),
+    sheet: z.enum(["new", "bulk"]).optional().catch(undefined),
   }),
   component: Users,
 })
@@ -98,6 +99,16 @@ function Users() {
           })
         }
       />
+      <Button
+        variant="plain"
+        className="self-start"
+        disabled={!online}
+        onClick={() =>
+          void navigate({ search: (p) => ({ ...p, sheet: "bulk" }) })
+        }
+      >
+        Add Several Accounts
+      </Button>
       <DataView state={shown} size="page">
         <DataView.Empty
           icon={UsersRound}
@@ -113,7 +124,7 @@ function Users() {
                 <List.Row
                   key={u.id}
                   title={u.displayName}
-                  subtitle={`@${u.username}${u.active ? "" : " · Deactivated"}`}
+                  subtitle={`@${u.username}${u.title ? ` · ${u.title}` : ""}${u.active ? "" : " · Deactivated"}`}
                   detail={ROLE[u.role]}
                   href={`/settings/admin/users/${u.id}`}
                 />
@@ -122,6 +133,16 @@ function Users() {
           )}
         </DataView.Success>
       </DataView>
+      <BulkAccountsSheet
+        open={search.sheet === "bulk"}
+        online={online}
+        onClose={() =>
+          void navigate({
+            search: (p) => ({ ...p, sheet: undefined }),
+            replace: true,
+          })
+        }
+      />
       <NewUserSheet
         open={search.sheet === "new"}
         onClose={() =>

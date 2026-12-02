@@ -1,24 +1,39 @@
 // Every MQTT topic string comes from here (mqtt.md §4). No feature code concatenates topics.
+// A server hosting several teams roots each team's topics at vscout/t/<team>/ (the default team
+// keeps vscout/); the session names the root (features/multi-team.md MT-9).
+let root = "vscout/"
+
+const ROOT = /^vscout\/(t\/\d{1,5}\/)?$/
+
+/** Sets the root every topic starts with; anything but vscout/ or vscout/t/<team>/ is ignored. */
+export function setTopicRoot(next: string): void {
+  if (ROOT.test(next)) root = next
+}
+
+export function topicRoot(): string {
+  return root
+}
+
 export const topics = {
-  sysStatus: () => "vscout/sys/status",
-  globalData: () => "vscout/global/data/#",
-  eventData: (ek: string) => `vscout/event/${ek}/data/#`,
+  sysStatus: () => `${root}sys/status`,
+  globalData: () => `${root}global/data/#`,
+  eventData: (ek: string) => `${root}event/${ek}/data/#`,
   /** admin and scouter only (ADR-066) */
-  eventChat: (ek: string) => `vscout/event/${ek}/chat/#`,
-  eventControl: (ek: string) => `vscout/event/${ek}/control`,
+  eventChat: (ek: string) => `${root}event/${ek}/chat/#`,
+  eventControl: (ek: string) => `${root}event/${ek}/control`,
   presence: (ek: string, userId: string, deviceId: string) =>
-    `vscout/event/${ek}/presence/${userId}/${deviceId}`,
-  presenceAll: (ek: string) => `vscout/event/${ek}/presence/#`,
+    `${root}event/${ek}/presence/${userId}/${deviceId}`,
+  presenceAll: (ek: string) => `${root}event/${ek}/presence/#`,
   typing: (ek: string, channelId: string, userId: string) =>
-    `vscout/event/${ek}/typing/${channelId}/${userId}`,
+    `${root}event/${ek}/typing/${channelId}/${userId}`,
   typingIn: (ek: string, channelId: string) =>
-    `vscout/event/${ek}/typing/${channelId}/+`,
-  adminAlerts: (ek: string) => `vscout/event/${ek}/admin/alerts`,
-  userAll: (userId: string) => `vscout/user/${userId}/#`,
+    `${root}event/${ek}/typing/${channelId}/+`,
+  adminAlerts: (ek: string) => `${root}event/${ek}/admin/alerts`,
+  userAll: (userId: string) => `${root}user/${userId}/#`,
   rpcRequest: (userId: string, deviceId: string) =>
-    `vscout/rpc/req/${userId}/${deviceId}`,
+    `${root}rpc/req/${userId}/${deviceId}`,
   rpcResponse: (userId: string, deviceId: string) =>
-    `vscout/rpc/res/${userId}/${deviceId}`,
+    `${root}rpc/res/${userId}/${deviceId}`,
 } as const
 
 export type DataScope = "global" | "event" | "chat" | "user"
@@ -44,8 +59,9 @@ const SEGMENT = /^[^/#+]+$/
 
 /** A concrete topic → typed route; null for anything unexpected (dropped and counted). */
 export function parseTopic(topic: string): TopicRoute | null {
-  const p = topic.split("/")
-  if (p[0] !== "vscout" || p.some((s) => !SEGMENT.test(s))) return null
+  if (!topic.startsWith(root)) return null
+  const p = ["vscout", ...topic.slice(root.length).split("/")]
+  if (p.some((s) => !SEGMENT.test(s))) return null
   const [, a, b, c, d, e, f] = p
   if (a === "sys" && b === "status" && p.length === 3)
     return { kind: "sysStatus" }

@@ -23,6 +23,15 @@ export const guestLoginRequest = z.object({
   deviceName: z.string().max(80),
 })
 
+/** The team a session belongs to (features/multi-team.md). Absent from single-team servers. */
+export const sessionTeam = z.looseObject({
+  number: z.number().int().min(0).max(99999),
+  name: z.string(),
+})
+
+/** vscout/ for the server's default team, vscout/t/<team>/ for the others */
+export const mqttTopicRoot = z.string().regex(/^vscout\/(t\/\d{1,5}\/)?$/)
+
 export const sessionResponse = z.looseObject({
   accessToken: z.string().min(1),
   accessExpiresAt: isoDateTime,
@@ -32,6 +41,8 @@ export const sessionResponse = z.looseObject({
   eventKey: eventKey.optional(),
   /** POST /auth/refresh (PV-3); optional because the backend may not send it (ADR-071) */
   deviceId: recordId.optional(),
+  team: sessionTeam.optional().catch(undefined),
+  mqttTopicRoot: mqttTopicRoot.optional().catch(undefined),
 })
 export type WireSessionResponse = z.infer<typeof sessionResponse>
 
@@ -40,6 +51,8 @@ export const meResponse = z.looseObject({
   permissions: z.array(z.string()).optional(),
   serverTime: isoDateTime,
   refreshExpiresAt: isoDateTime,
+  team: sessionTeam.optional().catch(undefined),
+  mqttTopicRoot: mqttTopicRoot.optional().catch(undefined),
 })
 export type WireMeResponse = z.infer<typeof meResponse>
 

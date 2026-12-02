@@ -180,6 +180,31 @@ describe("meta, session and problems", () => {
       reactions: false,
       demoSeed: false,
       changeStream: false,
+      multiTeam: false,
+    })
+  })
+
+  it("decodes the session's team, topic root and title (features/multi-team.md)", () => {
+    const r = decodeSession({
+      ...login,
+      user: { ...login.user, title: "Mentor" },
+      team: { number: 2276, name: "Robo Rams" },
+      mqttTopicRoot: "vscout/t/2276/",
+    })
+    expect(r.ok && r.value).toMatchObject({
+      user: { title: "Mentor" },
+      team: { number: 2276, name: "Robo Rams" },
+      mqttTopicRoot: "vscout/t/2276/",
+    })
+    // a malformed root or team is dropped, never fatal (ADR-071)
+    const bad = decodeSession({
+      ...login,
+      team: { number: -1 },
+      mqttTopicRoot: "x/",
+    })
+    expect(bad.ok && bad.value).toMatchObject({
+      team: null,
+      mqttTopicRoot: null,
     })
   })
 

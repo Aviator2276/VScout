@@ -12,6 +12,7 @@ import type { VScoutDB } from "@/lib/db/schema"
 import type { SessionRow } from "@/lib/db/types"
 import type { IdGen } from "@/lib/ids"
 import { logger } from "@/lib/logger"
+import { adoptSessionTeam } from "@/lib/team/team"
 import type { BroadcastLike, createRefresher } from "./refresh"
 import type { TokenStore } from "./token-store"
 import type { Session } from "./types"
@@ -116,6 +117,7 @@ export function createAuthClient(deps: AuthDeps) {
       lastVerifiedAt: deps.clock.now(),
     }
     await db.session.put(row)
+    adoptSessionTeam(s.team?.number ?? null, s.mqttTopicRoot)
     // the backend may re-bind this device (PV-3); otherwise keep ours
     if (s.deviceId) await setKv(db, "deviceId", s.deviceId)
     deps.tokens.set(s.accessToken, s.accessExpiresAt)
@@ -238,6 +240,9 @@ export function createAuthClient(deps: AuthDeps) {
         ...refreshed.session,
         user: decodedMe.value.user,
         refreshExpiresAt: decodedMe.value.refreshExpiresAt,
+        team: decodedMe.value.team ?? refreshed.session.team,
+        mqttTopicRoot:
+          decodedMe.value.mqttTopicRoot ?? refreshed.session.mqttTopicRoot,
       })
     } catch (error) {
       logger.warn("auth", "session recovery failed", { error: String(error) })

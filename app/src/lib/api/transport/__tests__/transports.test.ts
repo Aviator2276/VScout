@@ -52,6 +52,24 @@ describe("HttpTransport", () => {
   })
 })
 
+describe("HttpTransport team header (features/multi-team.md MT-6)", () => {
+  it("names the active team, and leaves it out when none is picked", async () => {
+    const seen: Array<string | null> = []
+    server.use(
+      http.get(`${API}/who`, ({ request }) => {
+        seen.push(request.headers.get("X-VScout-Team"))
+        return HttpResponse.json({})
+      })
+    )
+    let team: number | null = 2276
+    const t = createHttpTransport({ baseUrl: API, team: () => team })
+    await t.send({ ...get, path: "/who" }, 1000)
+    team = null
+    await t.send({ ...get, path: "/who" }, 1000)
+    expect(seen).toEqual(["2276", null])
+  })
+})
+
 describe("MqttRpcTransport", () => {
   it("isn't available without a channel, capability or connection", async () => {
     const broker = new FakeBroker()

@@ -5,6 +5,7 @@ import { useState } from "react"
 import { describe, expect, it, vi } from "vitest"
 import { LoginError } from "@/lib/auth/auth-client"
 import { LoginScreen } from "../components/login-screen"
+import { TeamPicker } from "../components/team-picker"
 import type { LoginScreenProps } from "../components/login-screen"
 
 function Harness(p: Partial<LoginScreenProps>) {
@@ -122,5 +123,34 @@ describe("guest code (ui-patterns §9B)", () => {
       screen.getByRole("button", { name: "Sign In with an Account" })
     )
     expect(screen.getByLabelText("Password")).toBeInTheDocument()
+  })
+})
+
+describe("team (features/multi-team.md MT-6)", () => {
+  it("shows the team picker above the form and names a fixed team", () => {
+    const onChange = vi.fn()
+    const { unmount } = render(
+      <Harness
+        teamPicker={
+          <TeamPicker
+            teams={[
+              { number: 0, name: "Team 0" },
+              { number: 2276, name: "Robo Rams" },
+            ]}
+            value={2276}
+            onChange={onChange}
+          />
+        }
+      />
+    )
+    expect(screen.getByRole("combobox", { name: "Team" })).toHaveTextContent(
+      "2276 · Robo Rams"
+    )
+    unmount()
+    render(<Harness teamName="2276 · Robo Rams" />)
+    expect(
+      screen.getByText("Sign in to scout with 2276 · Robo Rams.")
+    ).toBeInTheDocument()
+    expect(screen.queryByRole("combobox", { name: "Team" })).toBeNull()
   })
 })

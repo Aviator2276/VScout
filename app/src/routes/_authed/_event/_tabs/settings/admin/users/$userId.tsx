@@ -8,6 +8,7 @@ import { List } from "@/components/list/list"
 import { ConfirmAlert } from "@/components/overlays/confirm-alert"
 import { useToast } from "@/components/overlays/toaster"
 import { useUser } from "@/features/admin/api/get-admin"
+import { UserTitleField } from "@/features/admin/components/user-title-field"
 import { useOnline } from "@/hooks/use-online"
 import { useAdminActions } from "@/lib/db/react/data-runtime"
 import type { OnlineResult } from "@/lib/sync/live-actions"
@@ -58,6 +59,15 @@ function UserDetail() {
                   detail={u.active ? "Active" : "Deactivated"}
                 />
               </List.Section>
+              <div className="mt-4 px-4">
+                <UserTitleField
+                  key={`${u.id}:${u.title ?? ""}`}
+                  userId={u.id}
+                  title={u.title ?? null}
+                  online={online}
+                  onSaved={(r) => report(r, "Title saved")}
+                />
+              </div>
               <section className="mt-4 flex flex-col gap-2">
                 <h2 className="px-4 text-footnote text-muted-foreground uppercase">
                   Role

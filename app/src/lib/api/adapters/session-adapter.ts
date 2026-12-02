@@ -12,6 +12,12 @@ export interface SessionUser {
   displayName: string
   role: Role
   teamNumber: number | null
+  title: string | null
+}
+
+export interface SessionTeam {
+  number: number
+  name: string
 }
 
 export interface DecodedSession {
@@ -23,6 +29,9 @@ export interface DecodedSession {
   eventKey: string | null
   /** from POST /auth/refresh when the backend sends it (PV-3) */
   deviceId: string | null
+  /** multi-team servers name the team and its MQTT topic root (features/multi-team.md) */
+  team: SessionTeam | null
+  mqttTopicRoot: string | null
 }
 
 function toUser(u: WireAuthUser): SessionUser {
@@ -32,6 +41,7 @@ function toUser(u: WireAuthUser): SessionUser {
     displayName: u.displayName,
     role: u.role,
     teamNumber: u.teamNumber ?? null,
+    title: u.title ?? null,
   }
 }
 
@@ -48,6 +58,8 @@ export function decodeSession(raw: unknown): DecodeResult<DecodedSession> {
       user: toUser(s.user),
       eventKey: s.eventKey ?? null,
       deviceId: s.deviceId ?? null,
+      team: s.team ? { number: s.team.number, name: s.team.name } : null,
+      mqttTopicRoot: s.mqttTopicRoot ?? null,
     },
   }
 }
@@ -57,6 +69,8 @@ export interface DecodedMe {
   permissions: Array<string> | null
   serverTime: number
   refreshExpiresAt: number
+  team: SessionTeam | null
+  mqttTopicRoot: string | null
 }
 
 export function decodeMe(raw: unknown): DecodeResult<DecodedMe> {
@@ -70,6 +84,8 @@ export function decodeMe(raw: unknown): DecodeResult<DecodedMe> {
       permissions: m.permissions ?? null,
       serverTime: isoToMs(m.serverTime),
       refreshExpiresAt: isoToMs(m.refreshExpiresAt),
+      team: m.team ? { number: m.team.number, name: m.team.name } : null,
+      mqttTopicRoot: m.mqttTopicRoot ?? null,
     },
   }
 }

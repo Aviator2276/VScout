@@ -1,0 +1,83 @@
+import { render, screen } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { App } from "konsta/react"
+import { describe, expect, it, vi } from "vitest"
+import type { AdminActions } from "@/lib/db/react/data-runtime"
+import { createTestRuntime } from "@/testing/data-runtime"
+import { BulkAccountsSheet } from "../components/bulk-accounts-sheet"
+
+function mount(createUsers: AdminActions["createUsers"], online = true) {
+  const t = createTestRuntime({ viewer: { userId: "a1", role: "admin" } })
+  t.runtime.admin = { createUsers } as unknown as AdminActions
+  render(
+    <App theme="ios">
+      <t.wrapper>
+        <BulkAccountsSheet open online={online} onClose={() => {}} />
+      </t.wrapper>
+    </App>
+  )
+}
+
+describe("Add Several Accounts (features/multi-team.md MT-12)", () => {
+  it("creates the listed accounts with one password, role and title", async () => {
+    const createUsers = vi.fn<AdminActions["createUsers"]>(async () => ({
+      kind: "ok" as const,
+      created: [
+        { id: "u1", username: "alex" },
+        { id: "u2", username: "sam" },
+      ],
+      skipped: [{ username: "jo", code: "username_taken" }],
+    }))
+    mount(createUsers)
+    const create = screen.getByRole("button", { name: "Create Accounts" })
+    expect(create).toBeDisabled()
+    await userEvent.type(
+      screen.getByLabelText("Accounts"),
+      "alex{Enter}sam, Sam Rivera{Enter}jo"
+    )
+    await userEvent.type(screen.getByLabelText("Common Password"), "short")
+    expect(screen.getByText("Use at least 8 characters.")).toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText("Common Password"), " enough")
+    await userEvent.type(screen.getByLabelText("Title (Optional)"), "Mentor")
+    await userEvent.click(
+      screen.getByRole("button", { name: "Create 3 Accounts" })
+    )
+    expect(createUsers).toHaveBeenCalledWith({
+      role: "scouter",
+      password: "short enough",
+      title: "Mentor",
+      accounts: [
+        { username: "alex" },
+        { username: "sam", displayName: "Sam Rivera" },
+        { username: "jo" },
+      ],
+    })
+    expect(await screen.findByText(/Created 2 accounts/)).toBeInTheDocument()
+    expect(screen.getByText("@jo already has an account")).toBeInTheDocument()
+  })
+
+  it("blocks bad lines with the line number", async () => {
+    mount(vi.fn())
+    await userEvent.type(
+      screen.getByLabelText("Accounts"),
+      "alex{Enter}bad name"
+    )
+    await userEvent.type(
+      screen.getByLabelText("Common Password"),
+      "long enough"
+    )
+    expect(
+      screen.getByText(/Line 2: “bad name” isn’t a valid username/)
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole("button", { name: "Create 1 Account" })
+    ).toBeDisabled()
+  })
+
+  it("needs a connection", () => {
+    mount(vi.fn(), false)
+    expect(
+      screen.getByText("Creating accounts needs a connection.")
+    ).toBeInTheDocument()
+  })
+})

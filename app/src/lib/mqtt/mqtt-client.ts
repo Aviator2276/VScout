@@ -20,7 +20,7 @@ import { createRouter } from "./router"
 import type { RpcLink, RpcPublishProps } from "./rpc-channel"
 import { desiredSubscriptions, diffSubscriptions } from "./subscriptions"
 import type { SubscriptionIdentity, UiTopics } from "./subscriptions"
-import { topics } from "./topics"
+import { topicRoot, topics } from "./topics"
 import type { MqttTransport, MqttTransportFactory } from "./transport"
 
 export interface MqttStatus {
@@ -163,7 +163,7 @@ export function createMqttConnection(deps: MqttDeps): MqttConnection {
     t.on("close", () => handle({ type: "CLOSED" }))
     t.on("disconnect", (code) => handle({ type: "DISCONNECT", code }))
     t.on("message", (topic, payload, props) => {
-      if (deps.onTraffic && !topic.startsWith("vscout/rpc/"))
+      if (deps.onTraffic && !topic.startsWith(`${topicRoot()}rpc/`))
         deps.onTraffic(payload.length)
       router(topic, payload, props)
     })

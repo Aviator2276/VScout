@@ -112,6 +112,10 @@ export function TextField({
 export interface TextAreaProps extends BaseProps {
   rows?: number
   maxLength?: number
+  /** lists of usernames and codes: no capitals, corrections or spelling marks */
+  autoCapitalize?: "off" | "none" | "sentences" | "words" | "characters"
+  autoCorrect?: "on" | "off"
+  spellCheck?: boolean
 }
 
 export function TextArea({

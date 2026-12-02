@@ -14,6 +14,8 @@ export const CAPABILITY_KEYS = [
   "demoSeed",
   /** GET /sync/stream: Server-Sent Events of change envelopes for HTTP-only clients */
   "changeStream",
+  /** several teams on one server: GET /teams, the X-VScout-Team header (features/multi-team.md) */
+  "multiTeam",
 ] as const
 export type CapabilityKey = (typeof CAPABILITY_KEYS)[number]
 

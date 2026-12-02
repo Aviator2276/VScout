@@ -7,6 +7,8 @@ import type {
   DemoEventCreated,
   DemoEventOptions,
 } from "@/lib/contracts/demo-events"
+import { bulkUsersResponse } from "@/lib/contracts/team"
+import type { BulkUsersRequest } from "@/lib/contracts/team"
 import { wireUser } from "@/lib/contracts/user"
 import type { WireUser } from "@/lib/contracts/user"
 import { z } from "zod"
@@ -103,6 +105,8 @@ const createdUser = z.object({ user: wireUser, passphrase: z.string().min(1) })
 
 export type UserPatch = {
   role?: "admin" | "scouter"
+  /** a label such as "Mentor"; null clears it */
+  title?: string | null
   active?: boolean
   scouterLevel?: "new" | "experienced"
 }
@@ -126,7 +130,12 @@ export async function refreshUsers(deps: LiveDeps): Promise<OnlineResult> {
 
 export async function createUser(
   deps: LiveDeps,
-  input: { username: string; displayName: string; role: "admin" | "scouter" }
+  input: {
+    username: string
+    displayName: string
+    role: "admin" | "scouter"
+    title?: string | null
+  }
 ): Promise<
   | { kind: "ok"; user: WireUser; passphrase: string }
   | Exclude<OnlineResult, { kind: "ok" }>
@@ -144,6 +153,53 @@ export async function createUser(
       return { kind: "error", message: "Unexpected response" }
     await applyRecord(deps, "user", parsed.data.user)
     return { kind: "ok", ...parsed.data }
+  } catch (error) {
+    return fail(error) as Exclude<OnlineResult, { kind: "ok" }>
+  }
+}
+
+export type BulkSkipCode =
+  "duplicate_in_list" | "username_taken" | "invalid_username" | (string & {})
+
+export interface BulkUsersResult {
+  created: Array<{ id: string; username: string }>
+  skipped: Array<{ username: string; code: BulkSkipCode }>
+}
+
+/**
+ * Several accounts with one common password (features/multi-team.md MT-12). People may change the
+ * password after signing in; nobody is forced to. Usernames already taken are skipped, not fatal.
+ */
+export async function createUsers(
+  deps: LiveDeps,
+  input: BulkUsersRequest
+): Promise<
+  ({ kind: "ok" } & BulkUsersResult) | Exclude<OnlineResult, { kind: "ok" }>
+> {
+  try {
+    const res = await deps.api.request({
+      method: "POST",
+      path: "/admin/users/bulk",
+      class: "write",
+      idempotencyKey: deps.newId(),
+      body: input,
+    })
+    const parsed = bulkUsersResponse.safeParse(res.body)
+    if (!parsed.success)
+      return { kind: "error", message: "Unexpected response" }
+    for (const u of parsed.data.created)
+      if (wireUser.safeParse(u).success) await applyRecord(deps, "user", u)
+    return {
+      kind: "ok",
+      created: parsed.data.created.map((u) => ({
+        id: u.id,
+        username: u.username,
+      })),
+      skipped: parsed.data.skipped.map((s) => ({
+        username: s.username,
+        code: s.code,
+      })),
+    }
   } catch (error) {
     return fail(error) as Exclude<OnlineResult, { kind: "ok" }>
   }

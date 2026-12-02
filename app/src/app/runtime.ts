@@ -3,6 +3,8 @@
 // that <SessionRuntime> starts and stops (routing-auth §7.2). Created lazily on first use, never at
 // module load: the shell prerender runs in Node (routing-auth §1).
 import { decodeMeta } from "@/lib/api/adapters/meta-adapter"
+import { decodeTeams } from "@/lib/api/adapters/team-adapter"
+import type { TeamList } from "@/lib/api/adapters/team-adapter"
 import { createApiClient } from "@/lib/api/api-client"
 import { attachNetworkMonitor } from "@/lib/network/network-monitor"
 import { createNetworkTelemetry } from "@/lib/network/network-telemetry"
@@ -11,6 +13,7 @@ import { createCapabilitiesStore } from "@/lib/api/capabilities"
 import type { CapabilitiesStore } from "@/lib/api/capabilities"
 import {
   createUser,
+  createUsers,
   fetchOptional,
   patchUser,
   refreshAudit,
@@ -96,6 +99,8 @@ export interface RuntimeOptions {
   games: GameLookup
   mqttTransport: MqttTransportFactory
   fetch?: typeof fetch
+  /** the team requests go to (lib/team); absent in single-team tests */
+  team?: () => number | null
   clock?: Clock
   ids?: IdGen
   window: Targets
@@ -169,6 +174,8 @@ export function createAppRuntime(o: RuntimeOptions) {
   const presence = createStore<ReadonlyMap<string, PresenceEntry>>(new Map())
   /** from /meta: the oldest client version the backend accepts (pwa-offline §8) */
   const minClientVersion = createStore<string | null>(null)
+  /** GET /teams on a multi-team server; null until loaded or when the list isn't public */
+  const teams = createStore<TeamList | null>(null)
   /** listeners may return a promise: the logout wipe waits for it (leave the signed-in pages first) */
   const sessionEnded = new Set<
     (reason: SessionEndedReason) => void | Promise<unknown>
@@ -192,6 +199,7 @@ export function createAppRuntime(o: RuntimeOptions) {
       http: createHttpTransport({
         baseUrl: o.apiUrl,
         ...(o.fetch ? { fetch: o.fetch } : {}),
+        ...(o.team ? { team: o.team } : {}),
         clock,
       }),
       mqtt: createMqttRpcTransport({
@@ -323,6 +331,22 @@ export function createAppRuntime(o: RuntimeOptions) {
       }
     } catch (error) {
       logger.info("api", "meta unavailable", { error: String(error) })
+    }
+  }
+
+  /** The sign-in picker's team list (features/multi-team.md MT-6). Failing → no picker. */
+  async function loadTeams(): Promise<void> {
+    try {
+      const res = await api.request({
+        method: "GET",
+        path: "/teams",
+        class: "delta",
+        anonymous: true,
+      })
+      const list = decodeTeams(res.body)
+      teams.set(list.ok ? list.value : null)
+    } catch (error) {
+      logger.info("api", "team list unavailable", { error: String(error) })
     }
   }
 
@@ -657,6 +681,7 @@ export function createAppRuntime(o: RuntimeOptions) {
         saveGuestAccess(liveDeps(), eventKey, next),
       refreshUsers: () => refreshUsers(liveDeps()),
       createUser: (input) => createUser(liveDeps(), input),
+      createUsers: (input) => createUsers(liveDeps(), input),
       patchUser: (userId, patch) => patchUser(liveDeps(), userId, patch),
       revokeSessions: (userId) => revokeSessions(liveDeps(), userId),
       refreshAudit: (eventKey) => refreshAudit(liveDeps(), eventKey),
@@ -688,9 +713,11 @@ export function createAppRuntime(o: RuntimeOptions) {
     mqttStatus: mqttStatus as ExternalStore<MqttStatus | null>,
     presence: presence as ExternalStore<ReadonlyMap<string, PresenceEntry>>,
     minClientVersion: minClientVersion as ExternalStore<string | null>,
+    teams: teams as ExternalStore<TeamList | null>,
     dataRuntime,
     isOnline: o.isOnline,
     loadMeta,
+    loadTeams,
     loadActiveEvent,
     setActiveEvent,
     acquireSession,

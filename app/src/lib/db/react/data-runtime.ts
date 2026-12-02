@@ -14,7 +14,8 @@ import type {
   DemoEventCreated,
   DemoEventOptions,
 } from "@/lib/contracts/demo-events"
-import type { UserPatch } from "@/lib/sync/admin-actions"
+import type { BulkUsersResult, UserPatch } from "@/lib/sync/admin-actions"
+import type { BulkUsersRequest } from "@/lib/contracts/team"
 import type { EventSettingsPatch } from "@/lib/sync/admin-writes"
 import type { ZodType } from "zod"
 
@@ -41,8 +42,15 @@ export interface AdminActions {
     username: string
     displayName: string
     role: "admin" | "scouter"
+    title?: string | null
   }) => Promise<
     { kind: "ok"; passphrase: string } | Exclude<OnlineResult, { kind: "ok" }>
+  >
+  /** several accounts, one common password (features/multi-team.md MT-12) */
+  createUsers: (
+    input: BulkUsersRequest
+  ) => Promise<
+    ({ kind: "ok" } & BulkUsersResult) | Exclude<OnlineResult, { kind: "ok" }>
   >
   patchUser: (userId: string, patch: UserPatch) => Promise<OnlineResult>
   revokeSessions: (userId: string) => Promise<OnlineResult>

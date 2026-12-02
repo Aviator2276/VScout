@@ -5,6 +5,7 @@ import { APP_VERSION } from "@/config/version"
 import type { BroadcastLike } from "@/lib/auth/refresh"
 import { getDb } from "@/lib/db/db"
 import { mqttJsTransportFactory } from "@/lib/mqtt/transport"
+import { activeTeam, initTeam } from "@/lib/team/team"
 import { createAppRuntime, describeDevice } from "./runtime"
 import type { AppRuntime, RuntimeOptions } from "./runtime"
 
@@ -13,6 +14,7 @@ let instance: AppRuntime | null = null
 export function getAppRuntime(): AppRuntime {
   if (instance) return instance
   const env = getEnv()
+  initTeam()
   const locks =
     "locks" in navigator
       ? (navigator.locks as unknown as RuntimeOptions["locks"])
@@ -24,6 +26,7 @@ export function getAppRuntime(): AppRuntime {
   instance = createAppRuntime({
     db: getDb(),
     apiUrl: env.apiUrl,
+    team: () => activeTeam(),
     mqttUrl: env.mqttUrl,
     appVersion: APP_VERSION,
     games: (id) => (id === activeGame.id ? activeGame : null),

@@ -8,7 +8,11 @@ export interface HttpTransportOptions {
   baseUrl: string
   fetch?: typeof fetch
   clock?: Clock
+  /** the team requests go to (features/multi-team.md MT-6); null leaves it to the server */
+  team?: () => number | null
 }
+
+export const TEAM_HEADER = "X-VScout-Team"
 
 export function buildUrl(
   baseUrl: string,
@@ -45,6 +49,7 @@ export function createHttpTransport(opts: HttpTransportOptions): ApiTransport {
       const controller = new AbortController()
       const timer = setTimeout(() => controller.abort(), timeoutMs)
       let res: Response
+      const team = opts.team?.() ?? null
       try {
         // multipart uploads (robot photos, http-api-contract §5.2): the browser sets the boundary
         const multipart =
@@ -52,6 +57,7 @@ export function createHttpTransport(opts: HttpTransportOptions): ApiTransport {
         res = await doFetch(buildUrl(opts.baseUrl, req.path, req.query), {
           method: req.method,
           headers: {
+            ...(team === null ? {} : { [TEAM_HEADER]: String(team) }),
             ...req.headers,
             ...(req.body === undefined || multipart
               ? {}
