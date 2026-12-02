@@ -67,7 +67,7 @@ export async function adminRoutes(api: FastifyInstance, ctx: Ctx) {
       const body = parse(createUserBody, req.body)
       const created = await s.users.create(body, p.id, opId(req))
       s.settings.userSettings(String(created.user.id))
-      return { status: 201, body: created }
+      return { status: 201, body: created, redact: ["passphrase"] }
     })
   })
 
@@ -104,7 +104,7 @@ export async function adminRoutes(api: FastifyInstance, ctx: Ctx) {
       const passphrase = generatePassphrase()
       await s.users.setPassword(req.params.id, passphrase)
       endSessions(req.params.id, "sessionRevoked")
-      return { status: 200, body: { passphrase } }
+      return { status: 200, body: { passphrase }, redact: ["passphrase"] }
     })
   })
 

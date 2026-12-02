@@ -9,6 +9,9 @@ export interface StoredReply {
   status: number
   body: unknown
   headers?: Record<string, string>
+  /** top-level body keys never written to the replay store (a generated passphrase): a replay
+   * returns them as null, so a secret doesn't sit in the database for the retention window */
+  redact?: string[]
 }
 
 interface IdemRow {
@@ -35,6 +38,13 @@ export function requestHash(method: string, path: string, query: Record<string, 
     .map((k) => `${k}=${String(query[k])}`)
     .join("&")
   return sha256(`${method.toUpperCase()} ${path}?${q} ${canonicalJson(body ?? null)}`)
+}
+
+function redacted(reply: StoredReply): unknown {
+  if (!reply.redact?.length || typeof reply.body !== "object" || reply.body === null) return reply.body
+  const body = { ...(reply.body as Record<string, unknown>) }
+  for (const k of reply.redact) if (k in body) body[k] = null
+  return body
 }
 
 export class Idempotency {
@@ -93,7 +103,7 @@ export class Idempotency {
     this.db.run(
       "UPDATE idempotency SET state = 'done', status = ?, body = ?, headers = ? WHERE user_id = ? AND key = ?",
       reply.status,
-      reply.body === undefined || reply.body === null ? null : JSON.stringify(reply.body),
+      reply.body === undefined || reply.body === null ? null : JSON.stringify(redacted(reply)),
       reply.headers && Object.keys(reply.headers).length ? JSON.stringify(reply.headers) : null,
       userId,
       key

@@ -113,9 +113,16 @@ export async function buildApp(s: Services): Promise<{ app: FastifyInstance; ctx
       throw problem(426, "upgrade_required", { minVersion: config.MIN_CLIENT_VERSION, detail: "Update the app to keep syncing" })
   })
 
-  app.addHook("onSend", async (_req, reply, payload) => {
+  app.addHook("onSend", async (req, reply, payload) => {
     if (config.COOKIE_SECURE) reply.header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
     reply.header("X-Content-Type-Options", "nosniff")
+    // the API is never meant to be framed or to leak its URLs onward
+    reply.header("X-Frame-Options", "DENY")
+    reply.header("Referrer-Policy", "no-referrer")
+    // signed-in responses are per-user: no shared cache may keep them (routes that set their own
+    // Cache-Control, like media and the JWKS, keep theirs)
+    if (!reply.hasHeader("Cache-Control") && (req.headers.authorization || req.query && (req.query as Record<string, unknown>).access_token))
+      reply.header("Cache-Control", "private, no-store")
     return payload
   })
 

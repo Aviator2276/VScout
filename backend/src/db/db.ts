@@ -159,7 +159,8 @@ export class Db {
   private stmts = new Map<string, ReturnType<DatabaseSync["prepare"]>>()
 
   constructor(path: string) {
-    if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true })
+    // the database holds password hashes and refresh-token hashes: owner-only
+    if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
     this.raw = new DatabaseSync(path)
     this.raw.exec("PRAGMA foreign_keys = ON")
     if (path !== ":memory:") {

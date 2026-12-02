@@ -130,6 +130,21 @@ describe("users (admin)", () => {
     expect((await h.login("jo", r.body.passphrase)).role).toBe("scouter")
   })
 
+  it("never keeps a generated passphrase in the idempotency store (a replay returns it as null)", async () => {
+    const key = "create-jo"
+    const r = await h.req({ method: "POST", url: "/api/v1/admin/users", as: h.admin, key, body: { username: "jo", displayName: "Jo", role: "scouter" } })
+    expect(r.body.passphrase).toBeTruthy()
+    const stored = h.s.db.all<{ body: string }>("SELECT body FROM idempotency")
+    expect(stored.some((x) => x.body?.includes(r.body.passphrase))).toBe(false)
+    const again = await h.req({ method: "POST", url: "/api/v1/admin/users", as: h.admin, key, body: { username: "jo", displayName: "Jo", role: "scouter" } })
+    expect(again.status).toBe(201)
+    expect(again.body.user.id).toBe(r.body.user.id)
+    expect(again.body.passphrase).toBeNull()
+    const reset = await h.req({ method: "POST", url: `/api/v1/admin/users/${r.body.user.id}/reset-password`, as: h.admin })
+    expect(reset.body.passphrase).toBeTruthy()
+    expect(h.s.db.all<{ body: string }>("SELECT body FROM idempotency").some((x) => x.body?.includes(reset.body.passphrase))).toBe(false)
+  })
+
   it("refuses scouters (403 role_required)", async () => {
     const sam = await h.user("sam")
     const r = await h.req({ method: "GET", url: "/api/v1/admin/users", as: sam })
@@ -172,5 +187,25 @@ describe("users (admin)", () => {
     const ok = await h.req({ method: "POST", url: "/api/v1/me/password", as: h.admin, body: { currentPassword: "pw-alex-123", newPassword: "a new password" } })
     expect(ok.status).toBe(204)
     await expect(h.login("alex", "a new password", "x")).resolves.toBeTruthy()
+  })
+})
+
+describe("health and headers", () => {
+  it("public /healthz says only ok; /admin/health has the details and needs an admin", async () => {
+    const pub = await h.req({ method: "GET", url: "/api/v1/healthz" })
+    expect(pub.status).toBe(200)
+    expect(Object.keys(pub.body).sort()).toEqual(["ok", "serverTime"])
+    const sc = await h.user("sam")
+    expect((await h.req({ method: "GET", url: "/api/v1/admin/health", as: sc })).status).toBe(403)
+    const full = await h.req({ method: "GET", url: "/api/v1/admin/health", as: h.admin })
+    expect(full.status).toBe(200)
+    expect(full.body).toHaveProperty("changeLogHead")
+  })
+
+  it("signed-in responses are private, no-store and unframeable", async () => {
+    const me = await h.req({ method: "GET", url: "/api/v1/me", as: h.admin })
+    expect(me.headers["cache-control"]).toBe("private, no-store")
+    expect(me.headers["x-frame-options"]).toBe("DENY")
+    expect(me.headers["referrer-policy"]).toBe("no-referrer")
   })
 })

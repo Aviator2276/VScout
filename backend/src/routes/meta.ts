@@ -2,6 +2,7 @@
 import type { FastifyInstance } from "fastify"
 import type { Ctx } from "../app.js"
 import { iso } from "../lib/clock.js"
+import { problem } from "../lib/problem.js"
 
 /** Role → actions (REQUIREMENTS §4), so a CI test can detect drift between server and app. */
 export const PERMISSIONS: Record<"admin" | "scouter" | "guest", string[]> = {
@@ -41,7 +42,8 @@ export const PERMISSIONS: Record<"admin" | "scouter" | "guest", string[]> = {
   guest: ["event.read", "reaction.announcement"],
 }
 
-export async function metaRoutes(api: FastifyInstance, { s }: Ctx) {
+export async function metaRoutes(api: FastifyInstance, ctx: Ctx) {
+  const { s } = ctx
   api.get("/meta", async () => ({
     apiVersion: 1,
     minClientVersion: s.config.MIN_CLIENT_VERSION,
@@ -58,13 +60,28 @@ export async function metaRoutes(api: FastifyInstance, { s }: Ctx) {
     return s.tokens.jwks()
   })
 
-  api.get("/healthz", async (_req, reply) => {
-    let db = true
+  const dbOk = () => {
     try {
       s.db.get("SELECT 1")
+      return true
     } catch {
-      db = false
+      return false
     }
+  }
+
+  // public: what a load balancer or uptime check needs, nothing about the deployment
+  api.get("/healthz", async (_req, reply) => {
+    const db = dbOk()
+    reply.header("Cache-Control", "no-store")
+    reply.status(db ? 200 : 503)
+    return { ok: db, serverTime: iso(s.clock.now()) }
+  })
+
+  // the details: admins only
+  api.get("/admin/health", async (req, reply) => {
+    const p = await ctx.auth(req)
+    if (p.role !== "admin") throw problem(403, "role_required")
+    const db = dbOk()
     const imports = Object.fromEntries(
       [...s.importer.health].map(([k, v]) => [k, { ok: v.ok, at: iso(v.at), ...(v.message ? { message: v.message } : {}) }])
     )
