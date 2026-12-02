@@ -3,7 +3,7 @@ import { z } from "zod"
 import type { Clock } from "../lib/clock.js"
 import { iso } from "../lib/clock.js"
 import { uuidv7 } from "../lib/ids.js"
-import { burnPasswordCheck, verifyPassword } from "../lib/passwords.js"
+import { burnPasswordCheck, needsRehash, verifyPassword } from "../lib/passwords.js"
 import { problem, zodErrors } from "../lib/problem.js"
 import { RateLimiter } from "../lib/rate-limit.js"
 import type { Db } from "../db/db.js"
@@ -42,6 +42,8 @@ export class AuthService {
   /** wrong guest codes per device (5 / 10 min, REQUIREMENTS §3.4) */
   readonly guestLimiter: RateLimiter
   readonly guestIpLimiter: RateLimiter
+  /** wrong guest codes across the whole server (brute-force ceiling) */
+  readonly guestGlobalLimiter: RateLimiter
 
   constructor(
     private db: Db,
@@ -57,6 +59,7 @@ export class AuthService {
     this.loginIpLimiter = new RateLimiter(clock, 60, 10 * 60_000)
     this.guestLimiter = new RateLimiter(clock, 5, 10 * 60_000)
     this.guestIpLimiter = new RateLimiter(clock, 20, 10 * 60_000)
+    this.guestGlobalLimiter = new RateLimiter(clock, 300, 10 * 60_000)
   }
 
   private async sessionBody(family: FamilyRow, refresh: IssuedRefresh, extra: Record<string, unknown> = {}): Promise<SessionResult> {
@@ -98,16 +101,17 @@ export class AuthService {
     if (!parsed.success) throw problem(422, "validation_failed", { errors: zodErrors(parsed.error.issues) })
     const { username, password, deviceId: dev, deviceName } = parsed.data
     const userKey = `user:${username.toLowerCase()}`
-    this.loginLimiter.check(userKey)
-    this.loginIpLimiter.check(`ip:${ip}`)
+    const ipKey = `ip:${ip}`
+    // count the attempt before the (slow) hash so parallel guesses can't all slip past the check
+    this.loginLimiter.consume(userKey)
+    this.loginIpLimiter.consume(ipKey)
     const u = this.users.byUsername(username)
     const ok = u ? await verifyPassword(password, u.password_hash) : (await burnPasswordCheck(password), false)
-    if (!u || !ok || u.active !== 1) {
-      this.loginLimiter.hit(userKey)
-      this.loginIpLimiter.hit(`ip:${ip}`)
-      throw problem(401, "invalid_credentials")
-    }
+    if (!u || !ok || u.active !== 1) throw problem(401, "invalid_credentials")
+    // a correct password clears the account's count and gives the shared venue IP its attempt back
     this.loginLimiter.reset(userKey)
+    this.loginIpLimiter.refund(ipKey)
+    if (needsRehash(u.password_hash)) await this.users.setPassword(u.id, password)
     const refresh = this.sessions.start({ userId: u.id, deviceId: dev, deviceName, role: u.role })
     return this.sessionBody(refresh.family, refresh)
   }
@@ -118,10 +122,13 @@ export class AuthService {
     const dev = parsed.success ? parsed.data.deviceId : "invalid"
     this.guestLimiter.check(`dev:${dev}`)
     this.guestIpLimiter.check(`ip:${ip}`)
+    // server-wide cap on wrong codes: device ids and IPs are cheap to rotate, the code space isn't
+    this.guestGlobalLimiter.check("all")
     const eventKey = parsed.success ? this.settings.eventForGuestCode(parsed.data.code) : null
     if (!parsed.success || !eventKey) {
       this.guestLimiter.hit(`dev:${dev}`)
       this.guestIpLimiter.hit(`ip:${ip}`)
+      this.guestGlobalLimiter.hit("all")
       throw problem(401, "invalid_guest_code")
     }
     const now = this.clock.now()

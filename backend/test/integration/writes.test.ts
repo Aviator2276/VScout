@@ -27,6 +27,12 @@ describe("idempotent creates", () => {
     expect(replay.body).toEqual(r.body)
   })
 
+  it("rejects a match key from another event (422 event_mismatch)", async () => {
+    const r = await post(sam, "scout-entries", scoutEntryBody({ matchKey: "2026other_qm1" }))
+    expect(r.status).toBe(422)
+    expect(r.body.errors[0]).toMatchObject({ path: "matchKey", code: "event_mismatch" })
+  })
+
   it("rejects the same key with a different body (422 idempotency_key_reuse)", async () => {
     const key = id()
     await post(sam, "scout-entries", scoutEntryBody(), key)

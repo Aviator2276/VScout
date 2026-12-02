@@ -51,14 +51,19 @@ export class Sessions {
     return !!f && f.revoked_at === null && f.expires_at > this.clock.now()
   }
 
-  /** A new family for this device. Any earlier session on the same device ends (one per device). */
+  /**
+   * A new family for this device. The same user's earlier session on that device ends (one per
+   * user and device). Other users' sessions are left alone: device ids aren't secret (they appear in
+   * presence topics), so signing in with someone else's id must not log them out.
+   */
   start(input: { userId: string; deviceId: string; deviceName?: string | null; role: string; guestEventKey?: string | null }): IssuedRefresh {
     return this.db.tx(() => {
       const now = this.clock.now()
       this.db.run(
-        "UPDATE refresh_families SET revoked_at = ? WHERE device_id = ? AND revoked_at IS NULL",
+        "UPDATE refresh_families SET revoked_at = ? WHERE device_id = ? AND user_id = ? AND revoked_at IS NULL",
         now,
-        input.deviceId
+        input.deviceId,
+        input.userId
       )
       const family: FamilyRow = {
         id: uuidv7(now),
@@ -168,6 +173,17 @@ export class Sessions {
     const fams = this.db.all<FamilyRow>(
       "SELECT * FROM refresh_families WHERE user_id = ? AND revoked_at IS NULL",
       userId
+    )
+    for (const f of fams) this.revokeFamily(f.id)
+    return fams.map((f) => f.device_id)
+  }
+
+  /** Revokes a user's other sessions (after a password change), keeping `keepFamilyId`. */
+  revokeOthers(userId: string, keepFamilyId: string): string[] {
+    const fams = this.db.all<FamilyRow>(
+      "SELECT * FROM refresh_families WHERE user_id = ? AND id <> ? AND revoked_at IS NULL",
+      userId,
+      keepFamilyId
     )
     for (const f of fams) this.revokeFamily(f.id)
     return fams.map((f) => f.device_id)

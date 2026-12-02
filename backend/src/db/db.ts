@@ -159,13 +159,17 @@ export class Db {
   private stmts = new Map<string, ReturnType<DatabaseSync["prepare"]>>()
 
   constructor(path: string) {
-    if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true })
+    // the database holds password hashes and refresh-token hashes: owner-only
+    if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
     this.raw = new DatabaseSync(path)
     this.raw.exec("PRAGMA foreign_keys = ON")
     if (path !== ":memory:") {
       this.raw.exec("PRAGMA journal_mode = WAL")
-      this.raw.exec("PRAGMA synchronous = NORMAL")
+      // FULL: an acknowledged write survives a power cut (scouting data can't be re-collected); the
+      // extra fsync per commit is nothing at this write volume
+      this.raw.exec("PRAGMA synchronous = FULL")
       this.raw.exec("PRAGMA busy_timeout = 5000")
+      this.raw.exec("PRAGMA journal_size_limit = 67108864")
     }
     this.migrate()
   }
@@ -175,6 +179,9 @@ export class Db {
     const row = this.raw.prepare("SELECT v FROM schema_version").get() as { v: number } | undefined
     let v = row?.v ?? 0
     if (!row) this.raw.prepare("INSERT INTO schema_version (v) VALUES (0)").run()
+    // a database migrated by newer code (a rolled-back deploy): refuse rather than corrupt it
+    if (v > MIGRATIONS.length)
+      throw new Error(`Database schema v${v} is newer than this server (v${MIGRATIONS.length}); run the newer version`)
     for (; v < MIGRATIONS.length; v++) {
       this.raw.exec("BEGIN")
       try {

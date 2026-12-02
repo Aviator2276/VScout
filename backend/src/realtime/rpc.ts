@@ -3,6 +3,7 @@
 // and authorization filtering are identical on both transports.
 import { z } from "zod"
 import type { Guard } from "../auth/guard.js"
+import { HTTP_ONLY } from "../lib/http-only.js"
 import { HttpProblem } from "../lib/problem.js"
 
 export const MAX_RPC_REQUEST = 256 * 1024
@@ -46,8 +47,23 @@ const RETURN_HEADERS: Record<string, string> = {
   "x-request-id": "X-Request-Id",
 }
 
+const problemBody = (status: number, code: string, detail?: string) => ({
+  type: `https://vscout.app/errors/${code}`,
+  title: code,
+  status,
+  code,
+  ...(detail ? { detail } : {}),
+})
+
+/** how long one RPC may take before it is answered 504 (and its inject abandoned) */
+const RPC_TIMEOUT_MS = 15_000
+/** requests one user may have in flight at once */
+const MAX_INFLIGHT_PER_USER = 8
+const MAX_ANSWERED = 20_000
+
 export class RpcServer {
   private answered = new Map<string, number>()
+  private inflight = new Map<string, number>()
 
   constructor(
     private guard: Guard,
@@ -74,14 +90,6 @@ export class RpcServer {
       }),
       ...(correlationData ? { correlationData } : {}),
     })
-    const problemBody = (status: number, code: string, detail?: string) => ({
-      type: `https://vscout.app/errors/${code}`,
-      title: code,
-      status,
-      code,
-      ...(detail ? { detail } : {}),
-    })
-
     let raw: unknown
     try {
       raw = JSON.parse(payload.toString("utf8"))
@@ -114,10 +122,36 @@ export class RpcServer {
       throw e
     }
 
+    // only plain paths, checked here before any routing: an encoded or dotted path could otherwise
+    // reach an HTTP-only route (auth, uploads, the SSE stream) once the router decodes it
+    if (/[%\\]|\/\.{1,2}(\/|$)|\/\//.test(req.path.split("?")[0] ?? "") || HTTP_ONLY.some((re) => re.test(req.path.split("?")[0] ?? "")))
+      return respond(req.id, 404, problemBody(404, "not_found", "This endpoint is HTTP-only"))
+    const busy = this.inflight.get(userId) ?? 0
+    if (busy >= MAX_INFLIGHT_PER_USER)
+      return respond(req.id, 429, problemBody(429, "rate_limited", "Too many requests in flight"), { "Retry-After": "1" })
+    this.inflight.set(userId, busy + 1)
+    try {
+      return await this.dispatch(req, headers, respond)
+    } finally {
+      const left = (this.inflight.get(userId) ?? 1) - 1
+      if (left > 0) this.inflight.set(userId, left)
+      else this.inflight.delete(userId)
+    }
+  }
+
+  private async dispatch(
+    req: z.infer<typeof rpcRequest>,
+    headers: Record<string, string>,
+    respond: (id: string, status: number, body: unknown, headers?: Record<string, string>) => RpcReply
+  ): Promise<RpcReply> {
     const qs = new URLSearchParams()
     for (const [k, v] of Object.entries(req.query ?? {})) for (const one of Array.isArray(v) ? v : [v]) qs.append(k, one)
     const url = `/api/v1${req.path}${qs.size ? `${req.path.includes("?") ? "&" : "?"}${qs.toString()}` : ""}`
-    const res = await this.inject({
+    let timer: NodeJS.Timeout | undefined
+    const timeout = new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), RPC_TIMEOUT_MS)
+    })
+    const res = await Promise.race([this.inject({
       method: req.method,
       url,
       headers: {
@@ -126,7 +160,8 @@ export class RpcServer {
         ...(req.body !== undefined ? { "content-type": "application/json" } : {}),
       },
       ...(req.body !== undefined ? { payload: JSON.stringify(req.body) } : {}),
-    })
+    }), timeout]).finally(() => clearTimeout(timer))
+    if (!res) return respond(req.id, 504, problemBody(504, "rpc_timeout", "The request took too long; retry over HTTP"))
     let body: unknown = null
     if (res.body) {
       try {
@@ -150,5 +185,10 @@ export class RpcServer {
     if (this.answered.size < 5000) return
     const cutoff = this.now() - 10 * 60_000
     for (const [k, t] of this.answered) if (t < cutoff) this.answered.delete(k)
+    // still flooded: forget the oldest ids (a redelivery that old is long past its expiry)
+    for (const k of this.answered.keys()) {
+      if (this.answered.size <= MAX_ANSWERED) break
+      this.answered.delete(k)
+    }
   }
 }

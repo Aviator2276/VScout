@@ -67,7 +67,7 @@ export async function adminRoutes(api: FastifyInstance, ctx: Ctx) {
       const body = parse(createUserBody, req.body)
       const created = await s.users.create(body, p.id, opId(req))
       s.settings.userSettings(String(created.user.id))
-      return { status: 201, body: created }
+      return { status: 201, body: created, redact: ["passphrase"] }
     })
   })
 
@@ -104,7 +104,7 @@ export async function adminRoutes(api: FastifyInstance, ctx: Ctx) {
       const passphrase = generatePassphrase()
       await s.users.setPassword(req.params.id, passphrase)
       endSessions(req.params.id, "sessionRevoked")
-      return { status: 200, body: { passphrase } }
+      return { status: 200, body: { passphrase }, redact: ["passphrase"] }
     })
   })
 
@@ -166,6 +166,11 @@ export async function adminRoutes(api: FastifyInstance, ctx: Ctx) {
       const result = await s.importer.full(body.eventKey)
       if (!s.store.live("event", body.eventKey)) {
         s.importer.untrack(body.eventKey)
+        // TBA down or unreachable isn't "no such event": answer 503 so the admin retries (and the
+        // idempotency layer doesn't store the reply)
+        const h = s.importer.health.get(`${body.eventKey}:event`)
+        if (h && !h.ok && (h.status === 0 || (h.status ?? 0) >= 500 || h.status === 429))
+          throw problem(503, "source_unavailable", { detail: "The Blue Alliance couldn't be reached; try again shortly" }, { "Retry-After": "30" })
         throw problem(422, "validation_failed", {
           detail: s.importer.tba ? "The Blue Alliance doesn't know this event" : "No TBA key configured: create a manual event with a name and dates",
           errors: [{ path: "eventKey", code: "unknown_event" }],

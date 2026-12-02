@@ -40,7 +40,7 @@ export interface Ctx {
 
 /** Endpoints outside the version gate (REQUIREMENTS §2.2) and the HTTP-only list (§9.10). */
 const UNGATED = [/^\/auth\//, /^\/meta(\/|$)/, /^\/media-files\//, /^\/\.well-known\//]
-export const HTTP_ONLY = [/^\/auth\//, /^\/events\/[^/]+\/media$/, /^\/media-files\//, /^\/push\/subscriptions\/rotate$/, /^\/sync\/stream$/]
+export { HTTP_ONLY } from "./lib/http-only.js"
 
 export async function buildApp(s: Services): Promise<{ app: FastifyInstance; ctx: Ctx }> {
   const config = s.config
@@ -59,7 +59,11 @@ export async function buildApp(s: Services): Promise<{ app: FastifyInstance; ctx
               }),
             },
           },
-    trustProxy: config.TRUST_PROXY,
+    // a hop count trusts that many proxies nearest the server (Fastify's typings only take a function)
+    trustProxy:
+      typeof config.TRUST_PROXY === "number"
+        ? ((hops: number) => (_addr: string, i: number) => i < hops)(config.TRUST_PROXY)
+        : config.TRUST_PROXY,
     bodyLimit: 2 * 1024 * 1024,
     genReqId: () => uuidv7(),
     requestIdHeader: false,
@@ -109,9 +113,16 @@ export async function buildApp(s: Services): Promise<{ app: FastifyInstance; ctx
       throw problem(426, "upgrade_required", { minVersion: config.MIN_CLIENT_VERSION, detail: "Update the app to keep syncing" })
   })
 
-  app.addHook("onSend", async (_req, reply, payload) => {
+  app.addHook("onSend", async (req, reply, payload) => {
     if (config.COOKIE_SECURE) reply.header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
     reply.header("X-Content-Type-Options", "nosniff")
+    // the API is never meant to be framed or to leak its URLs onward
+    reply.header("X-Frame-Options", "DENY")
+    reply.header("Referrer-Policy", "no-referrer")
+    // signed-in responses are per-user: no shared cache may keep them (routes that set their own
+    // Cache-Control, like media and the JWKS, keep theirs)
+    if (!reply.hasHeader("Cache-Control") && (req.headers.authorization || req.query && (req.query as Record<string, unknown>).access_token))
+      reply.header("Cache-Control", "private, no-store")
     return payload
   })
 

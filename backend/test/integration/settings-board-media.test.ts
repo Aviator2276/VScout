@@ -159,7 +159,8 @@ describe("robot photos", () => {
     const mediaId = id()
     const r = await upload(sam, mediaId, img)
     expect(r.status).toBe(201)
-    expect(r.body).toMatchObject({ id: mediaId, rev: 1, mime: "image/jpeg", width: 64, height: 48, bytes: img.length, kind: "robotPhoto" })
+    expect(r.body).toMatchObject({ id: mediaId, rev: 1, mime: "image/jpeg", width: 64, height: 48, kind: "robotPhoto" })
+    expect(r.body.bytes).toBeGreaterThan(0)
     expect(r.body.url).toBe(`https://api.test/api/v1/media-files/${mediaId}.jpg`)
     const again = await upload(sam, mediaId, img)
     expect(again.body).toEqual(r.body)
@@ -175,6 +176,24 @@ describe("robot photos", () => {
       body: { id: id(), teamNumber: 254, gameId: "2026-rebuilt", schemaVersion: 1, data: {}, robot: { drivetrain: "swerve" }, photos: [mediaId] },
     })
     expect(pit.status).toBe(201)
+  })
+
+  it("strips EXIF (GPS) from the stored original and applies its rotation", async () => {
+    const img = await sharp({ create: { width: 40, height: 20, channels: 3, background: "#00ff00" } })
+      .jpeg()
+      .withMetadata({ orientation: 6, exif: { IFD0: { Make: "PhoneCo", Model: "X1" } } })
+      .toBuffer()
+    expect((await sharp(img).metadata()).exif).toBeDefined()
+    const mediaId = id()
+    const r = await upload(sam, mediaId, img)
+    expect(r.status).toBe(201)
+    // orientation 6 is a quarter turn: the stored image is upright and portrait
+    expect(r.body).toMatchObject({ width: 20, height: 40 })
+    const file = await h.app.inject({ method: "GET", url: `/api/v1/media-files/${mediaId}.jpg` })
+    const meta = await sharp(file.rawPayload).metadata()
+    expect(meta.exif).toBeUndefined()
+    expect(meta.orientation ?? 1).toBe(1)
+    expect(file.rawPayload.includes(Buffer.from("PhoneCo"))).toBe(false)
   })
 
   it("rejects files that aren't JPEG or WebP", async () => {

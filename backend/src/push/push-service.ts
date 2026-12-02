@@ -15,6 +15,15 @@ import { problem, zodErrors } from "../lib/problem.js"
 import { buildPayload, pushTopic } from "./payload.js"
 import type { PushContent, PushKind } from "./payload.js"
 
+
+/** `@name` as a whole word: `@al` doesn't mention "alex", `@alex,` does. */
+function mentions(lowerBody: string, name: string): boolean {
+  const n = name.toLowerCase().trim()
+  if (!n) return false
+  const esc = n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+  return new RegExp(`(^|[^\\p{L}\\p{N}_])@${esc}(?![\\p{L}\\p{N}_])`, "u").test(lowerBody)
+}
+
 export interface SendOptions {
   TTL: number
   urgency: "very-low" | "low" | "normal" | "high"
@@ -210,6 +219,16 @@ export class PushService {
       // an endpoint belongs to one device: move it if it was registered elsewhere
       this.db.run("DELETE FROM push_subscriptions WHERE endpoint = ? AND device_id <> ?", subscription.endpoint, deviceId)
       const existing = this.db.get<SubscriptionRow>("SELECT * FROM push_subscriptions WHERE device_id = ?", deviceId)
+      // a device id isn't secret: another user may take it over only once its owner's session there ended
+      if (existing && existing.user_id !== userId) {
+        const ownerLive = this.db.get(
+          "SELECT 1 FROM refresh_families WHERE user_id = ? AND device_id = ? AND revoked_at IS NULL AND expires_at > ?",
+          existing.user_id,
+          deviceId,
+          now
+        )
+        if (ownerLive) throw problem(409, "device_in_use", { detail: "This device id belongs to another signed-in user" })
+      }
       this.db.run(
         `INSERT INTO push_subscriptions (device_id, user_id, endpoint, p256dh, auth, platform, created_at, last_seen_at, failures)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)
@@ -349,7 +368,7 @@ export class PushService {
     for (const u of this.users.all()) {
       if (u.active !== 1 || u.id === m.authorId) continue
       const mentioned =
-        lower.includes(`@${u.username.toLowerCase()}`) || lower.includes(`@${u.display_name.toLowerCase()}`) || parent?.authorId === u.id
+        mentions(lower, u.username) || mentions(lower, u.display_name) || parent?.authorId === u.id
       if (mentioned) renotifyFor.add(u.id)
       if (urgent) {
         recipients.push(u.id)

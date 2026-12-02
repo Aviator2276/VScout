@@ -24,6 +24,7 @@ export interface Task {
 export class Scheduler {
   private last = new Map<string, number>()
   private running = new Set<string>()
+  private inflight = new Set<Promise<unknown>>()
   private timer: NodeJS.Timeout | null = null
 
   constructor(
@@ -39,9 +40,19 @@ export class Scheduler {
     void this.tick()
   }
 
-  stop() {
+  /** Stops scheduling; resolves once running jobs finish (or `waitMs` passes). */
+  async stop(waitMs = 5_000): Promise<void> {
     if (this.timer) clearInterval(this.timer)
     this.timer = null
+    if (!this.inflight.size) return
+    let t: NodeJS.Timeout | undefined
+    await Promise.race([
+      Promise.allSettled([...this.inflight]),
+      new Promise((r) => {
+        t = setTimeout(r, waitMs)
+      }),
+    ])
+    clearTimeout(t)
   }
 
   private due(key: string, every: number): boolean {
@@ -53,9 +64,13 @@ export class Scheduler {
   private launch(key: string, fn: () => Promise<unknown>) {
     this.running.add(key)
     this.last.set(key, this.clock.now())
-    fn()
+    const job: Promise<unknown> = fn()
       .catch((e: unknown) => this.log(`job ${key} failed`, e))
-      .finally(() => this.running.delete(key))
+      .finally(() => {
+        this.running.delete(key)
+        this.inflight.delete(job)
+      })
+    this.inflight.add(job)
   }
 
   async tick() {

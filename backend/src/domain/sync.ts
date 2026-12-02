@@ -135,7 +135,10 @@ export class SyncReader {
       if (cursor.kind === "boot") {
         cursors[entity] = more ? `b${cursor.snap}.${last}` : String(cursor.snap)
       } else {
-        cursors[entity] = String(last)
+        // caught up: jump to the head, so an entity that never changes doesn't keep an old cursor
+        // that falls behind the retention horizon (410 and a full re-download every ~30 days).
+        // Safe because reads and commits are synchronous: nothing commits between head() and here.
+        cursors[entity] = String(more ? last : Math.max(last, head))
       }
       if (more) hasMore = true
       if (out.length >= q.limit) full = true

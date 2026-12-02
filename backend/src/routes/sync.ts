@@ -53,6 +53,7 @@ export async function syncRoutes(api: FastifyInstance, ctx: Ctx) {
       .filter(Boolean)
     for (const sc of scopes) checkScope(sc, p)
     const claims = await s.tokens.verify(token)
+    if (!s.sse.canOpen(p.id)) throw problem(429, "rate_limited", { detail: "Too many open streams" }, { "Retry-After": "10" })
     reply.hijack()
     // CORS headers for EventSource requests (the cors plugin's headers are on the reply we bypass)
     const origin = req.headers.origin
@@ -61,7 +62,7 @@ export async function syncRoutes(api: FastifyInstance, ctx: Ctx) {
       reply.raw.setHeader("Access-Control-Allow-Credentials", "true")
       reply.raw.setHeader("Vary", "Origin")
     }
-    s.sse.open(reply.raw, { id: p.id, role: p.role }, scopes, claims.exp * 1000)
+    s.sse.open(reply.raw, { id: p.id, role: p.role }, scopes, claims.exp * 1000, () => s.sessions.isLive(p.sid))
   })
 
   /** Batch push (REQUIREMENTS §7.4): each op runs through the normal route with its own key. */

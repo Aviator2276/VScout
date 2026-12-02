@@ -58,11 +58,18 @@ export class Writes {
 
   /** Rules that depend on other records or on the caller (beyond the schema). */
   private checkRelations(def: OwnedEntityDef, rec: Rec, actor: Actor, before?: Rec) {
+    // a match key names its event (`2026gagr_qm1`): one from another event would file the entry
+    // under this event's scope while pointing at a different event's match
+    if (typeof rec.matchKey === "string" && typeof rec.eventKey === "string" && !rec.matchKey.startsWith(`${rec.eventKey}_`))
+      throw problem(422, "validation_failed", { errors: [{ path: "matchKey", code: "event_mismatch", message: "Match must belong to this event" }] })
     switch (def.entity) {
       case "message": {
         const ch = String(rec.channelId)
         const dm = dmParticipants(ch)
         if (dm) {
+          // one canonical id per pair (sorted), so a pair can't end up with two parallel threads
+          if (dm[0] > dm[1])
+            throw problem(422, "validation_failed", { errors: [{ path: "channelId", code: "invalid_format", message: "dm:<a>:<b> with the ids sorted" }] })
           if (rec.kind !== "message")
             throw problem(422, "validation_failed", { errors: [{ path: "kind", code: "invalid_value", message: "DMs carry messages only" }] })
           if (dm[0] === dm[1] || !dm.includes(String(rec.authorId)))

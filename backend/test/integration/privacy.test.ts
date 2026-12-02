@@ -66,6 +66,13 @@ describe("private notes and DMs never leak", () => {
     expect((await pullAll(h, sam, "user", ["comment"])).changes).toEqual([])
   })
 
+  it("a DM channel id must list its two ids sorted (one thread per pair)", async () => {
+    const [a, b] = [sam.userId, kim.userId].sort() as [string, string]
+    const r = await post(sam, "messages", { id: id(), channelId: `dm:${b}:${a}`, kind: "message", body: "hi" })
+    expect(r.status).toBe(422)
+    expect(r.body.errors[0]).toMatchObject({ path: "channelId", code: "invalid_format" })
+  })
+
   it("a DM reaches only its two participants — not even admins", async () => {
     const m = await post(sam, "messages", { id: id(), channelId: dm(sam.userId, kim.userId), kind: "message", body: "psst" })
     expect(m.status).toBe(201)

@@ -19,7 +19,7 @@ export function pruneChangeLog(db: Db, clock: Clock): number {
       cutoff
     )
     if (!rows.length) return 0
-    const max = Math.max(...rows.map((r) => r.seq))
+    const max = rows.reduce((m, r) => (r.seq > m ? r.seq : m), 0)
     for (let i = 0; i < rows.length; i += 500) {
       const chunk = rows.slice(i, i + 500).map((r) => r.seq)
       db.run(`DELETE FROM change_log WHERE seq IN (${chunk.map(() => "?").join(",")})`, ...chunk)

@@ -1,0 +1,28 @@
+{
+	email {$ACME_EMAIL}
+}
+
+{$API_DOMAIN} {
+	encode zstd gzip
+
+	# MQTT over secure WebSockets (REQUIREMENTS §9.1): the app connects to wss://API_DOMAIN/mqtt
+	handle /mqtt {
+		reverse_proxy emqx:8083 {
+			# client keepalive is 30 s; long-lived sockets are expected
+			stream_timeout 24h
+			stream_close_delay 5s
+		}
+	}
+
+	# the API. SSE (/sync/stream) needs unbuffered responses
+	handle /api/* {
+		reverse_proxy api:8080 {
+			flush_interval -1
+		}
+	}
+
+	# nothing else is served here; the PWA is static and lives on its own origin
+	handle {
+		respond 404
+	}
+}
