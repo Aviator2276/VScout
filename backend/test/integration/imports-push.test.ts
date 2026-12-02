@@ -118,6 +118,17 @@ describe("TBA / Statbotics / Nexus imports", () => {
     expect(alerts[0]?.payload).toMatchObject({ kind: "importFailed", detail: { job: "matches", status: 500 } })
   })
 
+  it("adding an event while TBA is down answers 503 source_unavailable (retryable), not 'unknown event'", async () => {
+    h.upstream.fail.add(`${TBA}/event/${EK}`)
+    const r = await h.req({ method: "POST", url: "/api/v1/admin/events", as: h.admin, key: "add-ek", body: { eventKey: EK } })
+    expect(r.status).toBe(503)
+    expect(r.body.code).toBe("source_unavailable")
+    // the same key works once TBA is back: the 503 wasn't stored
+    h.upstream.fail.delete(`${TBA}/event/${EK}`)
+    const again = await h.req({ method: "POST", url: "/api/v1/admin/events", as: h.admin, key: "add-ek", body: { eventKey: EK } })
+    expect(again.status).toBe(201)
+  })
+
   it("draws the pit map from Nexus and serves it with an ETag", async () => {
     await track()
     const r = await h.req({ method: "GET", url: `/api/v1/events/${EK}/pit-map`, as: sam })

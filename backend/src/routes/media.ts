@@ -6,7 +6,7 @@ import { join } from "node:path"
 import type { FastifyInstance } from "fastify"
 import fastifyStatic from "@fastify/static"
 import sharp from "sharp"
-import type { Metadata } from "sharp"
+import type { Metadata, OutputInfo } from "sharp"
 import type { Ctx } from "../app.js"
 import { iso } from "../lib/clock.js"
 import { problem } from "../lib/problem.js"
@@ -72,19 +72,30 @@ export async function mediaRoutes(api: FastifyInstance, ctx: Ctx) {
       if (existing?.deleted) throw problem(409, "deleted", { current: null })
       if (existing) throw problem(409, "already_exists", { current: existing.data })
 
+      // decompression bombs: refuse anything over 40 MP before decoding it
+      const limits = { limitInputPixels: 40_000_000, failOn: "error" as const }
       let meta: Metadata
       try {
-        meta = await sharp(photo).metadata()
+        meta = await sharp(photo, limits).metadata()
       } catch {
         throw problem(422, "validation_failed", { errors: [{ path: "file", code: "invalid_image" }] })
       }
       const ext = meta.format ? MIME_EXT[meta.format] : undefined
       if (!ext) throw problem(422, "validation_failed", { errors: [{ path: "file", code: "invalid_type", message: "image/jpeg or image/webp" }] })
-      const thumb = await sharp(photo).rotate().resize({ width: 400, height: 400, fit: "inside", withoutEnlargement: true }).webp({ quality: 75 }).toBuffer()
-      writeFileSync(join(mediaDir, `${id}.${ext}`), photo)
+      // re-encode instead of storing the upload as-is: applying the EXIF rotation and writing a new
+      // file drops every metadata block (phone photos carry GPS coordinates, device serials)
+      let stored: { data: Buffer; info: OutputInfo }
+      let thumb: Buffer
+      try {
+        const base = sharp(photo, limits).rotate()
+        stored = await (ext === "jpg" ? base.clone().jpeg({ quality: 88, mozjpeg: true }) : base.clone().webp({ quality: 88 })).toBuffer({ resolveWithObject: true })
+        thumb = await base.clone().resize({ width: 400, height: 400, fit: "inside", withoutEnlargement: true }).webp({ quality: 75 }).toBuffer()
+      } catch {
+        throw problem(422, "validation_failed", { errors: [{ path: "file", code: "invalid_image" }] })
+      }
+      writeFileSync(join(mediaDir, `${id}.${ext}`), stored.data)
       writeFileSync(join(mediaDir, `${id}_thumb.webp`), thumb)
       const now = iso(s.clock.now())
-      const rotated = (meta.orientation ?? 1) >= 5
       const rec: Rec = {
         id,
         rev: 1,
@@ -97,8 +108,9 @@ export async function mediaRoutes(api: FastifyInstance, ctx: Ctx) {
         url: `${publicBase}/${id}.${ext}`,
         thumbUrl: `${publicBase}/${id}_thumb.webp`,
         mime: `image/${meta.format}`,
-        bytes: photo.length,
-        ...(meta.width && meta.height ? { width: rotated ? meta.height : meta.width, height: rotated ? meta.width : meta.height } : {}),
+        bytes: stored.data.length,
+        width: stored.info.width,
+        height: stored.info.height,
       }
       s.store.tx(() => {
         if (s.store.get("mediaAsset", id)) throw problem(409, "already_exists", { current: s.store.get("mediaAsset", id)?.data ?? null })

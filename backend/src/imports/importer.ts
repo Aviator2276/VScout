@@ -61,7 +61,7 @@ export class Importer {
   readonly nexus: NexusClient | null
   private nexusAsOf = new Map<string, number>()
   private lastAlert = new Map<string, number>()
-  readonly health = new Map<string, { ok: boolean; at: number; message?: string }>()
+  readonly health = new Map<string, { ok: boolean; at: number; message?: string; status?: number | null }>()
 
   constructor(
     private db: Db,
@@ -139,11 +139,14 @@ export class Importer {
 
   private fail(job: string, eventKey: string, e: unknown) {
     const message = e instanceof Error ? e.message : String(e)
-    this.health.set(`${eventKey}:${job}`, { ok: false, at: this.clock.now(), message })
-    this.log(`import ${job} failed for ${eventKey}: ${message}`)
     const key = `${eventKey}:${job}`
+    const wasOk = this.health.get(key)?.ok !== false
+    this.health.set(key, { ok: false, at: this.clock.now(), message, status: e instanceof SourceError ? e.status : null })
+    this.log(`import ${job} failed for ${eventKey}: ${message}`)
+    // alert when a job starts failing, then at most hourly while it keeps failing (an outage of a
+    // whole afternoon is one alert plus reminders, not one every few minutes)
     const last = this.lastAlert.get(key) ?? 0
-    if (this.clock.now() - last > 10 * 60_000) {
+    if (wasOk || this.clock.now() - last > 60 * 60_000) {
       this.lastAlert.set(key, this.clock.now())
       this.bus.emit("alert", {
         eventKey,
