@@ -8,6 +8,7 @@ import cors from "@fastify/cors"
 import compress from "@fastify/compress"
 import cookie from "@fastify/cookie"
 import multipart from "@fastify/multipart"
+import { corsOrigins } from "./config.js"
 import type { Principal } from "./auth/guard.js"
 import { requestHash } from "./domain/idempotency.js"
 import type { StoredReply } from "./domain/idempotency.js"
@@ -85,7 +86,7 @@ export async function buildApp(s: Services): Promise<{ app: FastifyInstance; ctx
   })
 
   await app.register(cors, {
-    origin: config.PWA_ORIGIN,
+    origin: corsOrigins(config.PWA_ORIGIN),
     credentials: true,
     allowedHeaders: ["Authorization", "Idempotency-Key", "If-Match", "If-None-Match", "X-Client-Version", "Content-Type", "X-VScout-Team"],
     exposedHeaders: ["Retry-After", "Date", "ETag", "X-Request-Id"],

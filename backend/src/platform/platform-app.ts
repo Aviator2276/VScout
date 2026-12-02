@@ -19,6 +19,7 @@ import Fastify from "fastify"
 import type { FastifyInstance, FastifyRequest } from "fastify"
 import cors from "@fastify/cors"
 import { z } from "zod"
+import { corsOrigins } from "../config.js"
 import { TokenService } from "../auth/tokens.js"
 import { iso } from "../lib/clock.js"
 import { burnPasswordCheck, hashPassword, verifyPassword } from "../lib/passwords.js"
@@ -78,7 +79,7 @@ export async function buildPlatformApp(registry: TeamRegistry): Promise<FastifyI
     bodyLimit: 1024 * 1024,
   })
   await app.register(cors, {
-    origin: config.PWA_ORIGIN,
+    origin: corsOrigins(config.PWA_ORIGIN),
     credentials: true,
     allowedHeaders: ["Authorization", "Content-Type", "X-Client-Version", "X-VScout-Team", "Idempotency-Key"],
     exposedHeaders: ["Retry-After", "Date"],

@@ -2,6 +2,7 @@
 import type { FastifyInstance } from "fastify"
 import type { Ctx } from "../app.js"
 import { API_PREFIX } from "../app.js"
+import { originAllowed } from "../config.js"
 import { SYNC_SCOPE_RE, parseCursorsParam } from "../domain/sync.js"
 import { iso } from "../lib/clock.js"
 import { isPlainObject } from "../lib/json.js"
@@ -57,7 +58,7 @@ export async function syncRoutes(api: FastifyInstance, ctx: Ctx) {
     reply.hijack()
     // CORS headers for EventSource requests (the cors plugin's headers are on the reply we bypass)
     const origin = req.headers.origin
-    if (origin && s.config.PWA_ORIGIN.includes(origin)) {
+    if (origin && originAllowed(s.config.PWA_ORIGIN, origin)) {
       reply.raw.setHeader("Access-Control-Allow-Origin", origin)
       reply.raw.setHeader("Access-Control-Allow-Credentials", "true")
       reply.raw.setHeader("Vary", "Origin")

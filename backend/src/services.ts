@@ -1,7 +1,7 @@
 // Wires every component together. Tests build it with fakes (clock, push sender, fetch, no MQTT).
 import { join, resolve } from "node:path"
 import type { Config } from "./config.js"
-import { defaultTeam } from "./config.js"
+import { defaultTeam, pwaOriginFor } from "./config.js"
 import { Db } from "./db/db.js"
 import { AuthService } from "./auth/auth-service.js"
 import { Guard } from "./auth/guard.js"
@@ -96,7 +96,7 @@ export function createServices(config: Config, o: ServiceOverrides = {}) {
     o.pushSender !== undefined
       ? o.pushSender
       : createWebPushSender({ subject: config.VAPID_SUBJECT, publicKey: vapidPublic, privateKey: vapidPrivate })
-  const pwaOrigin = config.PWA_ORIGIN[0] ?? "http://localhost:3000"
+  const pwaOrigin = pwaOriginFor(config.PWA_ORIGIN, team)
   const push = new PushService(db, store, users, bus, clock, pushSender, pwaOrigin)
 
   const sse = new SseHub(store, () => clock.now())

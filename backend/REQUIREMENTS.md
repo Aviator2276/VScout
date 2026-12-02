@@ -1171,7 +1171,12 @@ in the DB, so a DB copy can mint tokens), VAPID keys unset, placeholder `VAPID_S
 
 ---
 
-## 17. Multi-tenancy: letting many teams use one deployment (proposal, for discussion)
+## 17. Multi-tenancy: letting many teams use one deployment (design B chosen; Phases 1–2 built)
+
+> **Status (2026-12-02):** design B is built for Phases 1–2: one database per team behind one
+> server, per-team MQTT topics, the app's team picker and per-team IndexedDB. §17.6 lists the
+> decisions and what changed from the proposal below; §18 is the self-host guide. The spec with
+> acceptance criteria is `.plan/features/multi-team.md`.
 
 Today one deployment = one team. Nothing in the schema names a team; these single-team assumptions
 would have to change:
@@ -1270,3 +1275,118 @@ Usernames become unique *per team*.
 5. Data sharing between teams: never, opt-in alliances, or public by default for some entities?
 6. Retention after a team leaves (export window, then delete)?
 7. Cost model: free, donations, sponsor-funded? (decides whether quotas and plans matter)
+
+### 17.6 Decisions (owner, 2026-12-02) and what was built
+
+| # | Question (§17.5) | Decision | Built as |
+|---|---|---|---|
+| 1 | How teams are set up | The server admin lists teams in the environment; the server needs this to start | `TEAMS=0:Default team,2276:Robo Rams` (default `0`), `DEFAULT_TEAM` |
+| 2 | Tenant unit | One team per team number | `teams.number` is the key; folder `DATA_DIR/teams/<n>/` |
+| 3 | Hosting | Hosted by us, with a self-host guide | §18 |
+| 4 | Sign-up | Invite-only: the server admin creates the team and its first admin | `POST /api/v1/platform/teams` |
+| 5 | Sharing between teams | Later (Phase 5), discussed first | not built |
+| 6 | Leaving | Export window, then deletion | `DELETE /platform/teams/:n` locks members out now, deletes after `TEAM_DELETE_GRACE_DAYS` (30) |
+| 7 | Cost | Free, for teams that co-op with us | no quotas or plans |
+| — | Server admin | A separate account, not a team admin; it can't read any team's data | `PLATFORM_ADMIN_USERNAME` / `_PASSWORD` |
+| — | Many accounts | Team admins and the server admin add many scout or mentor accounts with one common password; changing it is optional | `POST /admin/users/bulk`, `POST /platform/teams/:n/accounts` |
+| — | Mentor | A title (label), not a role | `users.title` |
+
+**Changes from the proposal**
+
+- Teams are keyed by team number, not a slug; there's no `tenant_domains` table. The team comes from,
+  first match wins: a `/api/v1/t/<n>/` path prefix (media URLs), the token's `tid`, the
+  `X-VScout-Team` header, the host (`team<n>.<domain>`; `X-Forwarded-Host` behind a trusted proxy),
+  then `DEFAULT_TEAM`. A token used with another team's header or path → `403 team_mismatch`.
+- The default team keeps today's names: MQTT root `vscout/`, refresh cookie `vscout_refresh`, media
+  URLs without `/t/<n>`. Other teams use `vscout/t/<n>/`, `vscout_refresh_t<n>` and `/api/v1/t/<n>/media/…`.
+  An existing single-team server upgrades in place: its database becomes the default team's.
+- Every team's runtime (services, app, jobs) opens at start; the LRU of idle teams is left for
+  when there are enough teams to need it.
+- Shared reference data (Phase 3) is not built: each team imports its own events.
+
+**Server admin API** (`/api/v1/platform/*`, Bearer token from `POST /platform/auth/login`, 1 h):
+`GET /platform/teams`, `POST /platform/teams` (`{number, name, admin?}`), `PATCH /platform/teams/:n`
+(`name`, `status: active|suspended`), `DELETE /platform/teams/:n`, `POST /platform/teams/:n/accounts`,
+`GET /platform/teams/:n/export` (a consistent SQLite copy). `GET /api/v1/teams` is public (the sign-in
+picker) unless `PUBLIC_TEAM_LIST=false`.
+
+## 18. Self-hosting one or several teams
+
+The server is the same for one team or many; only the environment differs. Start from
+`deploy/.env.example` and `deploy/docker-compose.yml` (§16).
+
+### 18.1 Environment
+
+| Variable | Example | Notes |
+|---|---|---|
+| `TEAMS` | `0:Home,2276:Robo Rams,1234` | Teams created at start (`number[:name]`, comma-separated). Teams not listed are left alone. |
+| `DEFAULT_TEAM` | `2276` | Requests that name no team go here. Must be in `TEAMS`. Defaults to the first. |
+| `PLATFORM_ADMIN_USERNAME` / `_PASSWORD` | `ops` / 12+ chars | The server admin. Changing the password in the environment replaces it on the next start. |
+| `PUBLIC_TEAM_LIST` | `true` | `false` hides `GET /teams`; people then need a team subdomain or link. |
+| `TEAM_DELETE_GRACE_DAYS` | `30` | Export window before a deleted team's files go. |
+| `PWA_ORIGIN` | `https://*.vscout.app,https://vscout.app` | `*` matches one host label (team subdomains). Push links use the first entry, with `*` → `team<n>`. |
+| `TRUST_PROXY` | `1` | Hops to trust. Also enables `X-Forwarded-Host` for team-from-host routing. |
+
+To add a team later without a restart, use the server admin API (§17.6); to add it at the next
+start, append it to `TEAMS`. A team's first admin: `node dist/cli/create-admin.js --team 2276 <username>`.
+
+### 18.2 How the app finds the team
+
+- **Shared address** (`vscout.app`): the sign-in screen shows a Team picker (from `GET /teams`)
+  when the server has more than one team. The choice is remembered on the device.
+- **Team address** (`team2276.vscout.app`): the app reads the team from its own host and sends
+  `X-VScout-Team: 2276` to the API, so the API can live on any host (`api.vscout.app`). No picker.
+- **Neither** (a laptop on `localhost`, one-team servers): the default team.
+
+Any proxy works as long as it passes the API's `/api/*` and `/mqtt` (WebSocket) paths through
+and keeps `Authorization`, `X-VScout-Team` and cookies. SSE (`/api/v1/sync/stream`) must not be buffered.
+
+### 18.3 Traefik behind a Cloudflare Tunnel (how we host it)
+
+Cloudflare Tunnel (`cloudflared`) sends `*.vscout.app` and `api.vscout.app` to Traefik on the
+host; Traefik routes by host to the static PWA and to the API. Cloudflare terminates TLS, so
+Traefik listens on plain HTTP inside the host.
+
+```yaml
+# cloudflared config.yml
+ingress:
+  - hostname: api.vscout.app
+    service: http://traefik:80
+  - hostname: "*.vscout.app"      # team subdomains and the shared address
+    service: http://traefik:80
+  - hostname: vscout.app
+    service: http://traefik:80
+  - service: http_status:404
+```
+
+```yaml
+# docker-compose labels (Traefik v3)
+api:
+  labels:
+    - traefik.http.routers.vscout-api.rule=Host(`api.vscout.app`) && PathPrefix(`/api`)
+    - traefik.http.services.vscout-api.loadbalancer.server.port=8080
+emqx:
+  labels:
+    - traefik.http.routers.vscout-mqtt.rule=Host(`api.vscout.app`) && PathPrefix(`/mqtt`)
+    - traefik.http.services.vscout-mqtt.loadbalancer.server.port=8083
+pwa:
+  labels:
+    - traefik.http.routers.vscout-pwa.rule=Host(`vscout.app`) || HostRegexp(`^team[0-9]+\.vscout\.app$`)
+```
+
+Settings that matter:
+
+- `TRUST_PROXY=2` (Cloudflare, then Traefik) so rate limits see the real client IP. If the API
+  itself is reached on team subdomains, this also makes `X-Forwarded-Host` count.
+- `PWA_ORIGIN=https://*.vscout.app,https://vscout.app`.
+- Cloudflare: turn off caching for `api.vscout.app` (the API sends `Cache-Control: no-store`
+  anyway) and keep WebSockets on. Cloudflare closes idle WebSockets after 100 s; the app's MQTT
+  keepalive (30 s) stays under that.
+- A wildcard DNS record (`*.vscout.app` → the tunnel) means a new team needs no DNS change.
+
+### 18.4 A single machine for development or a venue
+
+Run the API with `TEAMS=0,2276` and open the app on `http://localhost:3000`: the picker appears.
+To try team subdomains locally, browsers resolve `*.localhost` to your machine: open
+`http://team2276.localhost:3000` and add `http://*.localhost:3000` to `PWA_ORIGIN`.
+No proxy, tunnel or DNS is needed.

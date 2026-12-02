@@ -4,7 +4,7 @@ The server behind the VScout PWA in `../app`: accounts, offline sync (change log
 writes with idempotency and optimistic concurrency, MQTT fan-out and RPC, SSE, Web Push, photo
 uploads, and imports from The Blue Alliance, Statbotics and FRC Nexus.
 
-- **What it must do:** [`REQUIREMENTS.md`](REQUIREMENTS.md) (§16 production notes, §17 multi-team plan).
+- **What it must do:** [`REQUIREMENTS.md`](REQUIREMENTS.md) (§16 production notes, §17 multiple teams, §18 self-hosting).
 - **Stack:** Node 22 (`node:sqlite`), Fastify 5, zod, jose, sharp, mqtt, web-push.
 
 ## Develop

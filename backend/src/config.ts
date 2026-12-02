@@ -61,7 +61,10 @@ const envSchema = z.object({
   DATA_DIR: z.string().default("./data"),
   /** Public base of this API, e.g. https://api.example.org (media URLs are built from it) */
   PUBLIC_API_URL: z.string().url().default("http://localhost:8080"),
-  /** PWA origin(s); the first one is used for push deep links */
+  /**
+   * PWA origin(s); the first one is used for push deep links. `*` matches one host label, so
+   * `https://*.vscout.app` allows every team subdomain (push links then use team<number>).
+   */
   PWA_ORIGIN: list.transform((l) => (l.length ? l : ["http://localhost:3000"])),
   /**
    * Which X-Forwarded-For hops to believe (rate limits key on the client IP). Default: none, so a
@@ -153,6 +156,28 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
 }
 
 /** The team that answers requests naming none (features/multi-team.md MT-3). */
+function wildcard(origin: string): RegExp {
+  const esc = origin.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, "[a-z0-9-]+")
+  return new RegExp(`^${esc}$`, "i")
+}
+
+/** PWA_ORIGIN as @fastify/cors takes it: exact strings, and a RegExp per wildcard entry. */
+export function corsOrigins(origins: string[]): Array<string | RegExp> {
+  return origins.map((o) => (o.includes("*") ? wildcard(o) : o))
+}
+
+export function originAllowed(origins: string[], origin: string): boolean {
+  return origins.some((o) => (o.includes("*") ? wildcard(o).test(origin) : o === origin))
+}
+
+/** The app origin a team's push links open: a wildcard entry becomes team<number>. */
+export function pwaOriginFor(origins: string[], team: { number: number; isDefault: boolean } | undefined): string {
+  const first = origins[0] ?? "http://localhost:3000"
+  if (!first.includes("*")) return first
+  // the default team on a wildcard-only setup still needs a real host: team<number> works for it too
+  return first.replace("*", `team${team?.number ?? 0}`)
+}
+
 export function defaultTeam(c: Config): number {
   return c.DEFAULT_TEAM ?? c.TEAMS[0]?.number ?? 0
 }
