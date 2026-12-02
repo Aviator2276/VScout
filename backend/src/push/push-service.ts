@@ -15,6 +15,15 @@ import { problem, zodErrors } from "../lib/problem.js"
 import { buildPayload, pushTopic } from "./payload.js"
 import type { PushContent, PushKind } from "./payload.js"
 
+
+/** `@name` as a whole word: `@al` doesn't mention "alex", `@alex,` does. */
+function mentions(lowerBody: string, name: string): boolean {
+  const n = name.toLowerCase().trim()
+  if (!n) return false
+  const esc = n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+  return new RegExp(`(^|[^\\p{L}\\p{N}_])@${esc}(?![\\p{L}\\p{N}_])`, "u").test(lowerBody)
+}
+
 export interface SendOptions {
   TTL: number
   urgency: "very-low" | "low" | "normal" | "high"
@@ -344,7 +353,7 @@ export class PushService {
     for (const u of this.users.all()) {
       if (u.active !== 1 || u.id === m.authorId) continue
       const mentioned =
-        lower.includes(`@${u.username.toLowerCase()}`) || lower.includes(`@${u.display_name.toLowerCase()}`) || parent?.authorId === u.id
+        mentions(lower, u.username) || mentions(lower, u.display_name) || parent?.authorId === u.id
       if (mentioned) renotifyFor.add(u.id)
       if (urgent) {
         recipients.push(u.id)

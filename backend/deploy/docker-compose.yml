@@ -1,0 +1,74 @@
+# Production stack on one VPS (REQUIREMENTS §13.2): API + EMQX broker + Caddy (TLS) + daily backups.
+#   cd backend/deploy && cp .env.example .env  (fill it in)  && docker compose up -d --build
+# DNS: API_DOMAIN and APP_DOMAIN must point at this host before the first start (Caddy gets
+# certificates from Let's Encrypt on demand).
+name: vscout
+
+services:
+  api:
+    build: ..
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATA_DIR: /data
+      MQTT_URL: mqtt://emqx:1883
+      TRUST_PROXY: "1"
+    volumes:
+      - api-data:/data
+    stop_grace_period: 15s
+    depends_on:
+      - emqx
+
+  emqx:
+    # 5.8.x is the last Apache-2.0 line (5.9+ is BSL, free for single-node use)
+    image: emqx/emqx:5.8.6
+    restart: unless-stopped
+    environment:
+      EMQX_NODE__NAME: emqx@127.0.0.1
+      # the dashboard is reachable only through an SSH tunnel (not published); change this password
+      EMQX_DASHBOARD__DEFAULT_PASSWORD: ${EMQX_DASHBOARD_PASSWORD:?set EMQX_DASHBOARD_PASSWORD in .env}
+    volumes:
+      - ./emqx/base.hocon:/opt/emqx/etc/base.hocon:ro
+      - emqx-data:/opt/emqx/data
+    ports:
+      - "127.0.0.1:18083:18083"
+
+  caddy:
+    image: caddy:2.8
+    restart: unless-stopped
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?set API_DOMAIN in .env}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - api
+      - emqx
+
+  backup:
+    build: ..
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATA_DIR: /data
+      BACKUP_KEEP: "14"
+    volumes:
+      - api-data:/data
+      - ${BACKUP_DIR:-./backups}:/backups
+    entrypoint: ["/bin/sh", "-c"]
+    # once a day; copy /backups off the server too (rclone, restic, provider snapshots)
+    command: ["while true; do node --disable-warning=ExperimentalWarning dist/cli/backup.js /backups; sleep 86400; done"]
+    depends_on:
+      - api
+
+volumes:
+  api-data:
+  emqx-data:
+  caddy-data:
+  caddy-config:

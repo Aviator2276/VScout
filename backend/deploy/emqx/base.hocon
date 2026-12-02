@@ -1,0 +1,51 @@
+## EMQX 5.8 for VScout (REQUIREMENTS §9.2, §9.3, §9.8).
+## Clients sign in with username = userId, password = access token (RS256 JWT from the API),
+## clientId = vscout-{userId}-{deviceId}. The token's `acl` claim is the whole ACL.
+
+listeners.ws.default {
+  bind = "0.0.0.0:8083"
+  websocket.mqtt_path = "/mqtt"
+}
+## plain TCP only inside the compose network (the API's own client); not published
+listeners.tcp.default.bind = "0.0.0.0:1883"
+listeners.ssl.default.enable = false
+listeners.wss.default.enable = false
+
+mqtt {
+  max_packet_size = 2MB
+  max_clientid_len = 128
+  ## clients use clean start + session expiry 0; nothing to persist per client
+  session_expiry_interval = 0s
+  max_mqueue_len = 1000
+}
+
+authentication = [
+  {
+    mechanism = jwt
+    from = password
+    use_jwks = true
+    endpoint = "http://api:8080/api/v1/.well-known/jwks.json"
+    refresh_interval = 300s
+    ## quoted, so HOCON doesn't treat them as substitutions; EMQX fills them per connection
+    verify_claims {
+      sub = "${username}"
+      cid = "${clientid}"
+    }
+    acl_claim_name = acl
+    disconnect_after_expire = true
+  }
+]
+
+authorization {
+  no_match = deny
+  ## a denied publish/subscribe is dropped (PUBACK/SUBACK 135), the connection stays
+  deny_action = ignore
+  cache { enable = true, max_size = 64, ttl = 1m }
+  sources = []
+}
+
+## retained messages (sys/status, presence) survive restarts
+retainer {
+  enable = true
+  backend { type = built_in_database, storage_type = disc }
+}
