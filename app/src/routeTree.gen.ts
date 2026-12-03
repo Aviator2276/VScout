@@ -67,6 +67,7 @@ import { Route as AuthedEventTabsSettingsAdminGuestAccessRouteImport } from './r
 import { Route as AuthedEventTabsSettingsAdminModerationRouteImport } from './routes/_authed/_event/_tabs/settings/admin/moderation'
 import { Route as AuthedEventTabsSettingsAdminPushRouteImport } from './routes/_authed/_event/_tabs/settings/admin/push'
 import { Route as AuthedEventTabsSettingsAdminSyncHealthRouteImport } from './routes/_authed/_event/_tabs/settings/admin/sync-health'
+import { Route as AuthedEventTabsSettingsAdminTagsRouteImport } from './routes/_authed/_event/_tabs/settings/admin/tags'
 import { Route as AuthedEventTabsSettingsAdminTeamRouteImport } from './routes/_authed/_event/_tabs/settings/admin/team'
 import { Route as AuthedEventScoutingMatchMatchKeyTeamNumberRouteImport } from './routes/_authed/_event/scouting/match/$matchKey/$teamNumber'
 import { Route as AuthedEventTabsSettingsAdminUsersIndexRouteImport } from './routes/_authed/_event/_tabs/settings/admin/users/index'
@@ -408,6 +409,12 @@ const AuthedEventTabsSettingsAdminSyncHealthRoute =
     path: '/sync-health',
     getParentRoute: () => AuthedEventTabsSettingsAdminRouteRoute,
   } as any)
+const AuthedEventTabsSettingsAdminTagsRoute =
+  AuthedEventTabsSettingsAdminTagsRouteImport.update({
+    id: '/tags',
+    path: '/tags',
+    getParentRoute: () => AuthedEventTabsSettingsAdminRouteRoute,
+  } as any)
 const AuthedEventTabsSettingsAdminTeamRoute =
   AuthedEventTabsSettingsAdminTeamRouteImport.update({
     id: '/team',
@@ -485,6 +492,7 @@ export interface FileRoutesByFullPath {
   '/settings/admin/moderation': typeof AuthedEventTabsSettingsAdminModerationRoute
   '/settings/admin/push': typeof AuthedEventTabsSettingsAdminPushRoute
   '/settings/admin/sync-health': typeof AuthedEventTabsSettingsAdminSyncHealthRoute
+  '/settings/admin/tags': typeof AuthedEventTabsSettingsAdminTagsRoute
   '/settings/admin/team': typeof AuthedEventTabsSettingsAdminTeamRoute
   '/scouting/match/$matchKey/$teamNumber': typeof AuthedEventScoutingMatchMatchKeyTeamNumberRoute
   '/scout/messages/': typeof AuthedEventTabsScoutMessagesIndexRoute
@@ -545,6 +553,7 @@ export interface FileRoutesByTo {
   '/settings/admin/moderation': typeof AuthedEventTabsSettingsAdminModerationRoute
   '/settings/admin/push': typeof AuthedEventTabsSettingsAdminPushRoute
   '/settings/admin/sync-health': typeof AuthedEventTabsSettingsAdminSyncHealthRoute
+  '/settings/admin/tags': typeof AuthedEventTabsSettingsAdminTagsRoute
   '/settings/admin/team': typeof AuthedEventTabsSettingsAdminTeamRoute
   '/scouting/match/$matchKey/$teamNumber': typeof AuthedEventScoutingMatchMatchKeyTeamNumberRoute
   '/scout/messages': typeof AuthedEventTabsScoutMessagesIndexRoute
@@ -610,6 +619,7 @@ export interface FileRoutesById {
   '/_authed/_event/_tabs/settings/admin/moderation': typeof AuthedEventTabsSettingsAdminModerationRoute
   '/_authed/_event/_tabs/settings/admin/push': typeof AuthedEventTabsSettingsAdminPushRoute
   '/_authed/_event/_tabs/settings/admin/sync-health': typeof AuthedEventTabsSettingsAdminSyncHealthRoute
+  '/_authed/_event/_tabs/settings/admin/tags': typeof AuthedEventTabsSettingsAdminTagsRoute
   '/_authed/_event/_tabs/settings/admin/team': typeof AuthedEventTabsSettingsAdminTeamRoute
   '/_authed/_event/scouting/match/$matchKey/$teamNumber': typeof AuthedEventScoutingMatchMatchKeyTeamNumberRoute
   '/_authed/_event/_tabs/scout/messages/': typeof AuthedEventTabsScoutMessagesIndexRoute
@@ -673,6 +683,7 @@ export interface FileRouteTypes {
     | '/settings/admin/moderation'
     | '/settings/admin/push'
     | '/settings/admin/sync-health'
+    | '/settings/admin/tags'
     | '/settings/admin/team'
     | '/scouting/match/$matchKey/$teamNumber'
     | '/scout/messages/'
@@ -733,6 +744,7 @@ export interface FileRouteTypes {
     | '/settings/admin/moderation'
     | '/settings/admin/push'
     | '/settings/admin/sync-health'
+    | '/settings/admin/tags'
     | '/settings/admin/team'
     | '/scouting/match/$matchKey/$teamNumber'
     | '/scout/messages'
@@ -797,6 +809,7 @@ export interface FileRouteTypes {
     | '/_authed/_event/_tabs/settings/admin/moderation'
     | '/_authed/_event/_tabs/settings/admin/push'
     | '/_authed/_event/_tabs/settings/admin/sync-health'
+    | '/_authed/_event/_tabs/settings/admin/tags'
     | '/_authed/_event/_tabs/settings/admin/team'
     | '/_authed/_event/scouting/match/$matchKey/$teamNumber'
     | '/_authed/_event/_tabs/scout/messages/'
@@ -1222,6 +1235,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedEventTabsSettingsAdminSyncHealthRouteImport
       parentRoute: typeof AuthedEventTabsSettingsAdminRouteRoute
     }
+    '/_authed/_event/_tabs/settings/admin/tags': {
+      id: '/_authed/_event/_tabs/settings/admin/tags'
+      path: '/tags'
+      fullPath: '/settings/admin/tags'
+      preLoaderRoute: typeof AuthedEventTabsSettingsAdminTagsRouteImport
+      parentRoute: typeof AuthedEventTabsSettingsAdminRouteRoute
+    }
     '/_authed/_event/_tabs/settings/admin/team': {
       id: '/_authed/_event/_tabs/settings/admin/team'
       path: '/team'
@@ -1287,6 +1307,7 @@ interface AuthedEventTabsSettingsAdminRouteRouteChildren {
   AuthedEventTabsSettingsAdminModerationRoute: typeof AuthedEventTabsSettingsAdminModerationRoute
   AuthedEventTabsSettingsAdminPushRoute: typeof AuthedEventTabsSettingsAdminPushRoute
   AuthedEventTabsSettingsAdminSyncHealthRoute: typeof AuthedEventTabsSettingsAdminSyncHealthRoute
+  AuthedEventTabsSettingsAdminTagsRoute: typeof AuthedEventTabsSettingsAdminTagsRoute
   AuthedEventTabsSettingsAdminTeamRoute: typeof AuthedEventTabsSettingsAdminTeamRoute
   AuthedEventTabsSettingsAdminIndexRoute: typeof AuthedEventTabsSettingsAdminIndexRoute
   AuthedEventTabsSettingsAdminUsersUserIdRoute: typeof AuthedEventTabsSettingsAdminUsersUserIdRoute
@@ -1315,6 +1336,8 @@ const AuthedEventTabsSettingsAdminRouteRouteChildren: AuthedEventTabsSettingsAdm
       AuthedEventTabsSettingsAdminPushRoute,
     AuthedEventTabsSettingsAdminSyncHealthRoute:
       AuthedEventTabsSettingsAdminSyncHealthRoute,
+    AuthedEventTabsSettingsAdminTagsRoute:
+      AuthedEventTabsSettingsAdminTagsRoute,
     AuthedEventTabsSettingsAdminTeamRoute:
       AuthedEventTabsSettingsAdminTeamRoute,
     AuthedEventTabsSettingsAdminIndexRoute:
@@ -1465,3 +1488,12 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
+
+import type { getRouter } from './router.tsx'
+import type { createStart } from '@tanstack/react-start'
+declare module '@tanstack/react-start' {
+  interface Register {
+    ssr: true
+    router: Awaited<ReturnType<typeof getRouter>>
+  }
+}

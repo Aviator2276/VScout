@@ -87,5 +87,7 @@ export {
   ZoomOut,
   Scan,
   MapIcon,
+  Tag as TagIcon,
+  Share2,
 } from "lucide-react"
 export type { LucideIcon, LucideProps } from "lucide-react"

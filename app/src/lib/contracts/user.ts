@@ -8,8 +8,10 @@ export const authUser = z.looseObject({
   displayName: z.string().min(1),
   role,
   teamNumber: teamNumber.nullable().optional(),
-  /** a label such as "Mentor" (features/multi-team.md MT-12) */
+  /** older servers: a label such as "Mentor"; tags replace it (features/tags.md) */
   title: z.string().nullable().optional().catch(null),
+  /** tag ids (teamSettings.tags) */
+  tags: z.array(z.string()).optional().catch(undefined),
 })
 export type WireAuthUser = z.infer<typeof authUser>
 
@@ -21,6 +23,9 @@ export const wireUser = z.looseObject({
   role,
   active: z.boolean().default(true),
   teamNumber: teamNumber.nullable().optional(),
+  /** older servers (features/tags.md TG-8) */
   title: z.string().nullable().optional().catch(null),
+  /** tag ids (teamSettings.tags) */
+  tags: z.array(z.string()).optional().catch(undefined),
 })
 export type WireUser = z.infer<typeof wireUser>

@@ -15,7 +15,8 @@ export type WireTeamsResponse = z.infer<typeof teamsResponse>
 export const bulkUsersRequest = z.object({
   role: role.exclude(["guest"]),
   password: z.string().min(8).max(200),
-  title: z.string().trim().max(40).nullable().optional(),
+  /** tag names; the server creates missing ones (features/tags.md TG-7) */
+  tags: z.array(z.string().trim().min(1).max(24)).max(10).optional(),
   accounts: z
     .array(
       z.object({

@@ -149,6 +149,8 @@ const MIGRATIONS: string[] = [
   `,
   // multi-team (features/multi-team.md MT-13): an optional title shown next to the name ("Mentor")
   `ALTER TABLE users ADD COLUMN title TEXT;`,
+  // tags (features/tags.md): tag ids from teamSettings.tags; replaces title
+  `ALTER TABLE users ADD COLUMN tags TEXT NOT NULL DEFAULT '[]';`,
 ]
 
 export type Row = Record<string, SQLInputValue>

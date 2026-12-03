@@ -14,6 +14,7 @@ import {
   listTeams,
   platformInfo,
   platformLogin,
+  teamTagNames,
   updateTeam,
 } from "@/features/server-admin/api/platform-api"
 import type {
@@ -54,6 +55,7 @@ function ServerAdmin() {
   const [addingAccounts, setAddingAccounts] = useState<PlatformTeam | null>(
     null
   )
+  const [accountTags, setAccountTags] = useState<ReadonlyArray<string>>([])
   const [ended, setEnded] = useState(false)
   const [attempt, setAttempt] = useState(0)
 
@@ -214,7 +216,10 @@ function ServerAdmin() {
             )
           },
           addAccounts: () => {
+            if (!team) return
             setAddingAccounts(team)
+            setAccountTags([])
+            void teamTagNames(api, token, team.number).then(setAccountTags)
             setSelected(null)
           },
           exportData: async () => {
@@ -235,6 +240,7 @@ function ServerAdmin() {
         open={addingAccounts !== null}
         online={online}
         {...(addingAccounts ? { teamName: teamLabel(addingAccounts) } : {})}
+        tagOptions={accountTags}
         onClose={() => setAddingAccounts(null)}
         onCreate={async (input) => {
           if (!addingAccounts) return { kind: "error" }

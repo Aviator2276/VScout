@@ -8,7 +8,7 @@ import {
   patchUser,
   saveGuestAccess,
 } from "../admin-actions"
-import { patchEventSettings, setTeamNumber } from "../admin-writes"
+import { patchEventSettings, saveTags, setTeamNumber } from "../admin-writes"
 import type { LiveDeps } from "../live-actions"
 
 beforeEach(() => {
@@ -88,6 +88,43 @@ describe("admin singletons go through the outbox (AD3, AD3a)", () => {
     expect(mockBackend.records.get("teamSettings:team")).toMatchObject({
       teamNumber: 254,
     })
+  })
+})
+
+describe("tags (features/tags.md)", () => {
+  it("saves the tag list through the outbox and keeps the team number", async () => {
+    const t = setupEngine({ role: "admin" })
+    await setTeamNumber(t.mutateDeps, 254)
+    await saveTags(t.mutateDeps, [
+      { id: "m", name: "Mentor", permissions: ["manageSharing"] },
+    ])
+    expect(await t.db.teamSettings.get("team")).toMatchObject({
+      teamNumber: 254,
+      tags: [{ id: "m", name: "Mentor" }],
+      syncState: "pending",
+    })
+    await t.engine.syncNow("write", { pushOnly: true })
+    expect(mockBackend.records.get("teamSettings:team")).toMatchObject({
+      teamNumber: 254,
+      tags: [{ id: "m", name: "Mentor", permissions: ["manageSharing"] }],
+    })
+  })
+
+  it("gives a person tags", async () => {
+    const t = setupEngine({ role: "admin" })
+    const created = await createUser(deps(t), {
+      username: "jo",
+      displayName: "Jo",
+      role: "scouter",
+    })
+    expect(created.kind).toBe("ok")
+    const id = String(
+      [...mockBackend.users.values()].find((u) => u.username === "jo")?.id
+    )
+    expect(await patchUser(deps(t), id, { tags: ["m"] })).toEqual({
+      kind: "ok",
+    })
+    expect((await t.db.users.get(id))?.tags).toEqual(["m"])
   })
 })
 

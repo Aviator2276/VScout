@@ -7,8 +7,8 @@ import { StackPage } from "@/components/layout/stack-page"
 import { List } from "@/components/list/list"
 import { ConfirmAlert } from "@/components/overlays/confirm-alert"
 import { useToast } from "@/components/overlays/toaster"
-import { useUser } from "@/features/admin/api/get-admin"
-import { UserTitleField } from "@/features/admin/components/user-title-field"
+import { useTags, useUser } from "@/features/admin/api/get-admin"
+import { UserTagsSection } from "@/features/admin/components/user-tags-section"
 import { useOnline } from "@/hooks/use-online"
 import { useAdminActions } from "@/lib/db/react/data-runtime"
 import type { OnlineResult } from "@/lib/sync/live-actions"
@@ -24,6 +24,7 @@ export const Route = createFileRoute(
 function UserDetail() {
   const { userId } = Route.useParams()
   const state = useUser(userId)
+  const tags = useTags()
   const admin = useAdminActions()
   const online = useOnline()
   const toast = useToast()
@@ -59,15 +60,21 @@ function UserDetail() {
                   detail={u.active ? "Active" : "Deactivated"}
                 />
               </List.Section>
-              <div className="mt-4 px-4">
-                <UserTitleField
-                  key={`${u.id}:${u.title ?? ""}`}
-                  userId={u.id}
-                  title={u.title ?? null}
+              {tags ? (
+                <UserTagsSection
+                  tags={tags}
+                  value={u.tags ?? []}
                   online={online}
-                  onSaved={(r) => report(r, "Title saved")}
+                  onChange={(ids) =>
+                    void admin
+                      .patchUser(u.id, { tags: ids })
+                      // the checkmark is the feedback; only a failure is reported
+                      .then((r) =>
+                        r.kind === "ok" ? undefined : report(r, "")
+                      )
+                  }
                 />
-              </div>
+              ) : null}
               <section className="mt-4 flex flex-col gap-2">
                 <h2 className="px-4 text-footnote text-muted-foreground uppercase">
                   Role

@@ -1,5 +1,7 @@
 // Singletons: eventSettings (admin, per event), teamSettings (admin, global), userSettings (one JSON
 // document per user). REQUIREMENTS §5.3, §5.4, §5.6, §3.4.
+import { uuidv7 } from "../lib/ids.js"
+import { defaultTags, parseTags } from "./tags.js"
 import { iso } from "../lib/clock.js"
 import { isPlainObject } from "../lib/json.js"
 import { problem, zodErrors } from "../lib/problem.js"
@@ -47,7 +49,11 @@ export class Settings {
   ensureTeamSettings(seed: number | null = null): void {
     this.store.tx(() => {
       if (!this.store.get("teamSettings", "team"))
-        this.store.put("teamSettings", { id: "team", rev: 1, updatedAt: iso(this.store.now()), teamNumber: seed }, { source: "system" })
+        this.store.put(
+          "teamSettings",
+          { id: "team", rev: 1, updatedAt: iso(this.store.now()), teamNumber: seed, tags: defaultTags(uuidv7(this.store.now())) },
+          { source: "system" }
+        )
     })
   }
 
@@ -63,7 +69,8 @@ export class Settings {
     const raw = body.record.teamNumber ?? null
     const parsed = teamNumber.nullable().safeParse(raw)
     if (!parsed.success) throw problem(422, "validation_failed", { errors: zodErrors(parsed.error.issues, "record.teamNumber") })
-    const record = body.record
+    const record = { ...body.record }
+    if ("tags" in record) record.tags = parseTags(record.tags)
     const baseRev = Number(body.baseRev)
     this.ensureTeamSettings()
     return this.store.tx(() => {

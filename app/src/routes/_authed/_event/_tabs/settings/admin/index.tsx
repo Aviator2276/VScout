@@ -14,6 +14,7 @@ import {
   ListOrdered,
   Megaphone,
   UsersRound,
+  TagIcon,
 } from "@/components/icons/icon"
 import type { LucideIcon } from "@/components/icons/icon"
 import { NavBackButton } from "@/components/layout/nav-back-button"
@@ -54,6 +55,7 @@ const GROUPS: ReadonlyArray<{
     title: "People",
     rows: [
       { title: "Users & Roles", path: "users", icon: UsersRound, tone: "teal" },
+      { title: "Tags", path: "tags", icon: TagIcon, tone: "purple" },
       {
         title: "Announcements",
         path: "announcements",

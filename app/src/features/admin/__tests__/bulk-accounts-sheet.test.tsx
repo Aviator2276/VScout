@@ -13,13 +13,14 @@ function mount(createUsers: AdminActions["createUsers"], online = true) {
         online={online}
         onClose={() => {}}
         onCreate={createUsers}
+        tagOptions={["Mentor", "Pit Crew"]}
       />
     </App>
   )
 }
 
 describe("Add Several Accounts (features/multi-team.md MT-12)", () => {
-  it("creates the listed accounts with one password, role and title", async () => {
+  it("creates the listed accounts with one password, role and tags", async () => {
     const createUsers = vi.fn<AdminActions["createUsers"]>(async () => ({
       kind: "ok" as const,
       created: [
@@ -38,14 +39,15 @@ describe("Add Several Accounts (features/multi-team.md MT-12)", () => {
     await userEvent.type(screen.getByLabelText("Common Password"), "short")
     expect(screen.getByText("Use at least 8 characters.")).toBeInTheDocument()
     await userEvent.type(screen.getByLabelText("Common Password"), " enough")
-    await userEvent.type(screen.getByLabelText("Title (Optional)"), "Mentor")
+    await userEvent.click(screen.getByRole("checkbox", { name: "Mentor" }))
+    expect(screen.getByRole("checkbox", { name: "Mentor" })).toBeChecked()
     await userEvent.click(
       screen.getByRole("button", { name: "Create 3 Accounts" })
     )
     expect(createUsers).toHaveBeenCalledWith({
       role: "scouter",
       password: "short enough",
-      title: "Mentor",
+      tags: ["Mentor"],
       accounts: [
         { username: "alex" },
         { username: "sam", displayName: "Sam Rivera" },
@@ -96,8 +98,6 @@ describe("Add Several Accounts (features/multi-team.md MT-12)", () => {
 
   it("needs a connection", () => {
     mount(vi.fn(), false)
-    expect(
-      screen.getByText("Creating accounts needs a connection.")
-    ).toBeInTheDocument()
+    expect(screen.getByText("Needs connection")).toBeInTheDocument()
   })
 })

@@ -5,7 +5,7 @@ import { List as KList, ListItem } from "konsta/react"
 import { createContext, use } from "react"
 import type { ReactNode } from "react"
 import { Switch } from "@/components/controls/switch"
-import { ChevronRight } from "@/components/icons/icon"
+import { Check, ChevronRight } from "@/components/icons/icon"
 import type { LucideIcon } from "@/components/icons/icon"
 import { cn } from "@/lib/utils"
 
@@ -197,6 +197,81 @@ function ToggleRow({
   )
 }
 
+/**
+ * A row in a choice list (HIG lists: option rows show a checkmark). The whole row toggles; the
+ * checkmark sits trailing, in the accent color.
+ */
+function CheckRow({
+  title,
+  subtitle,
+  checked,
+  onCheckedChange,
+  disabled,
+}: {
+  title: string
+  subtitle?: ReactNode
+  checked: boolean
+  onCheckedChange: (checked: boolean) => void
+  disabled?: boolean
+}) {
+  return (
+    <ListItem
+      // Konsta's default is text-[17px], which ignores Dynamic Type (AX3, ui-design-system §6.2)
+      titleFontSizeIos="text-body"
+      colors={ROW_COLORS}
+      className="min-h-11"
+      link
+      chevron={false}
+      linkComponent={asLinkComponent(CheckButton)}
+      linkProps={{
+        checked,
+        disabled,
+        onClick: () => onCheckedChange(!checked),
+      }}
+      contentClassName={ROW_CONTENT}
+      title={title}
+      subtitle={subtitle}
+      after={
+        checked ? (
+          <Check
+            aria-hidden
+            size={20}
+            strokeWidth={2.5}
+            className="text-primary"
+          />
+        ) : undefined
+      }
+    />
+  )
+}
+
+function CheckButton({
+  className,
+  children,
+  onClick,
+  checked,
+  disabled,
+}: {
+  className?: string
+  children?: ReactNode
+  onClick?: () => void
+  checked?: boolean
+  disabled?: boolean
+}) {
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={checked}
+      disabled={disabled}
+      onClick={onClick}
+      className={cn(className, "disabled:opacity-40")}
+    >
+      {children}
+    </button>
+  )
+}
+
 /** A standalone list without a section title. Prefer <List.Section> on settings-style screens. */
 function ListRoot({ children }: { children: ReactNode }) {
   return (
@@ -242,5 +317,6 @@ export const List = Object.assign(ListRoot, {
   Section,
   Row,
   Toggle: ToggleRow,
+  Check: CheckRow,
   Icon: RowIcon,
 })

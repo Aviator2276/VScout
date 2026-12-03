@@ -5,6 +5,7 @@ import { useState } from "react"
 import { Button } from "@/components/controls/button"
 import { ChoiceChips } from "@/components/controls/choice-chips"
 import { TextArea, TextField } from "@/components/form/text-field"
+import { List } from "@/components/list/list"
 import { Sheet } from "@/components/overlays/sheet"
 import type { BulkUsersRequest } from "@/lib/contracts/team"
 import type { BulkUsersResult } from "@/lib/sync/admin-actions"
@@ -23,6 +24,7 @@ export function BulkAccountsSheet({
   onClose,
   onCreate,
   teamName,
+  tagOptions = [],
 }: {
   open: boolean
   online: boolean
@@ -37,10 +39,12 @@ export function BulkAccountsSheet({
   >
   /** shown in the title when the server admin adds accounts to a team */
   teamName?: string
+  /** the team's tag names (features/tags.md) */
+  tagOptions?: ReadonlyArray<string>
 }) {
   const [lines, setLines] = useState("")
   const [password, setPassword] = useState("")
-  const [title, setTitle] = useState("")
+  const [tags, setTags] = useState<ReadonlyArray<string>>([])
   const [role, setRole] = useState<"scouter" | "admin">("scouter")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -61,7 +65,7 @@ export function BulkAccountsSheet({
   const close = () => {
     setLines("")
     setPassword("")
-    setTitle("")
+    setTags([])
     setRole("scouter")
     setError(null)
     setResult(null)
@@ -76,7 +80,7 @@ export function BulkAccountsSheet({
     const r = await onCreate({
       role,
       password,
-      title: title.trim() || null,
+      ...(tags.length ? { tags: [...tags] } : {}),
       accounts: parsed.accounts.map((a) =>
         a.displayName ? a : { username: a.username }
       ),
@@ -109,7 +113,7 @@ export function BulkAccountsSheet({
             <p className="text-body">
               {result.created.length === 0
                 ? "No accounts were created."
-                : `Created ${result.created.length} ${result.created.length === 1 ? "account" : "accounts"}. Everyone signs in with the password you set and can change it in Settings.`}
+                : `Created ${result.created.length} ${result.created.length === 1 ? "account" : "accounts"}. Everyone can change the password in Settings.`}
             </p>
             {result.skipped.length > 0 ? (
               <div className="flex flex-col gap-1">
@@ -143,7 +147,7 @@ export function BulkAccountsSheet({
                 setError(null)
               }}
               rows={6}
-              description="One per line: a username, then a comma and the person’s name if you like."
+              description="One username per line. To add a name, type a comma and the name."
               placeholder={"alex\nsam, Sam Rivera"}
               autoCapitalize="none"
               autoCorrect="off"
@@ -170,7 +174,7 @@ export function BulkAccountsSheet({
               value={password}
               onValueChange={setPassword}
               autoComplete="new-password"
-              description="Everyone starts with this password. They can change it in Settings."
+              description="Everyone starts with this password."
               {...(shortPassword
                 ? { errors: [`Use at least ${MIN_PASSWORD} characters.`] }
                 : {})}
@@ -184,14 +188,22 @@ export function BulkAccountsSheet({
               value={role}
               onValueChange={setRole}
             />
-            <TextField
-              label="Title (Optional)"
-              value={title}
-              onValueChange={setTitle}
-              placeholder="Mentor"
-              maxLength={40}
-              description="A label shown next to each name, such as Mentor."
-            />
+            {tagOptions.length > 0 ? (
+              <List.Section title="Tags">
+                {tagOptions.map((name) => (
+                  <List.Check
+                    key={name}
+                    title={name}
+                    checked={tags.includes(name)}
+                    onCheckedChange={(on) =>
+                      setTags((ts) =>
+                        on ? [...ts, name] : ts.filter((t) => t !== name)
+                      )
+                    }
+                  />
+                ))}
+              </List.Section>
+            ) : null}
             {error ? (
               <p role="alert" className="text-footnote text-destructive">
                 {error}
@@ -206,7 +218,7 @@ export function BulkAccountsSheet({
             </Button>
             {online ? null : (
               <p className="text-center text-footnote text-muted-foreground">
-                Creating accounts needs a connection.
+                Needs connection
               </p>
             )}
           </form>

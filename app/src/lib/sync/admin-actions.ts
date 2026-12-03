@@ -105,8 +105,8 @@ const createdUser = z.object({ user: wireUser, passphrase: z.string().min(1) })
 
 export type UserPatch = {
   role?: "admin" | "scouter"
-  /** a label such as "Mentor"; null clears it */
-  title?: string | null
+  /** tag ids; replaces the person's tags (features/tags.md) */
+  tags?: string[]
   active?: boolean
   scouterLevel?: "new" | "experienced"
 }

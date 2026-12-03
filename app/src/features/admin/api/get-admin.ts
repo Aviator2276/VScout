@@ -18,6 +18,7 @@ import type {
   UserRecord,
 } from "@/lib/db/types"
 import { deleteRecord } from "@/lib/sync/mutate"
+import type { Tag } from "@/lib/tags/tags"
 
 export function useEventSettings(
   eventKey: string
@@ -35,6 +36,16 @@ export function useTeamNumber(): number | null | undefined {
   const { db } = useDataRuntime()
   return useLiveOr(
     async () => (await db.teamSettings.get("team"))?.teamNumber ?? null,
+    [],
+    undefined
+  )
+}
+
+/** The team's tags (features/tags.md); undefined while loading. */
+export function useTags(): ReadonlyArray<Tag> | undefined {
+  const { db } = useDataRuntime()
+  return useLiveOr(
+    async () => (await db.teamSettings.get("team"))?.tags ?? [],
     [],
     undefined
   )

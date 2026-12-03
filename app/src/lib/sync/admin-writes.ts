@@ -2,6 +2,7 @@
 // outbox with baseRev like any record, so they work offline and a concurrent admin edit becomes a
 // conflict (keep mine / theirs). The server re-checks the role (ADR-003).
 import type { EventSettingsRecord, TeamSettingsRecord } from "@/lib/db/types"
+import type { Tag } from "@/lib/tags/tags"
 import { NotAllowedError } from "./errors"
 import type { MutateDeps } from "./mutate"
 import { enqueue } from "./outbox"
@@ -58,9 +59,24 @@ export async function patchEventSettings(
   deps.onWrite?.()
 }
 
-export async function setTeamNumber(
+export function setTeamNumber(
   deps: MutateDeps,
   teamNumber: number | null
+): Promise<void> {
+  return patchTeamSettings(deps, { teamNumber })
+}
+
+/** Replaces the tag list (features/tags.md). The server removes deleted tags from people. */
+export function saveTags(
+  deps: MutateDeps,
+  tags: ReadonlyArray<Tag>
+): Promise<void> {
+  return patchTeamSettings(deps, { tags })
+}
+
+async function patchTeamSettings(
+  deps: MutateDeps,
+  patch: Partial<Pick<TeamSettingsRecord, "teamNumber" | "tags">>
 ): Promise<void> {
   const userId = requireUser(deps)
   const { db } = deps
@@ -70,9 +86,10 @@ export async function setTeamNumber(
     const next: TeamSettingsRecord = {
       rev: 0,
       updatedAt: now,
+      teamNumber: null,
       ...current,
+      ...patch,
       id: "team",
-      teamNumber,
       syncState: "pending",
     }
     await db.teamSettings.put(next)

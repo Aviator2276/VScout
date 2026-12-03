@@ -6,6 +6,8 @@ import { uuidv7 } from "../lib/ids.js"
 import { generatePassphrase, hashPassword } from "../lib/passwords.js"
 import { problem } from "../lib/problem.js"
 import type { Rec } from "./entities.js"
+import { TAG_PERMISSIONS, cleanTagNames, defaultTags, readTags } from "./tags.js"
+import type { Tag, TagPermission } from "./tags.js"
 import type { Store } from "./store.js"
 
 export interface UserRow {
@@ -18,8 +20,19 @@ export interface UserRow {
   tokens_valid_after: number
   created_at: number
   updated_at: number
-  /** "Mentor", "Drive coach" (multi-team MT-13); a label, not a role */
+  /** replaced by tags (features/tags.md TG-5); cleared on upgrade */
   title: string | null
+  /** JSON array of tag ids (teamSettings.tags) */
+  tags: string
+}
+
+const tagIds = (u: Pick<UserRow, "tags">): string[] => {
+  try {
+    const v: unknown = JSON.parse(u.tags)
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []
+  } catch {
+    return []
+  }
 }
 
 export class Users {
@@ -63,7 +76,7 @@ export class Users {
       displayName: u.display_name,
       role: u.role,
       active: u.active === 1,
-      ...(u.title ? { title: u.title } : {}),
+      tags: tagIds(u),
     }
     this.store.put("user", rec, { actorId, opId, source: actorId ? "client" : "system" })
     return rec
@@ -75,7 +88,8 @@ export class Users {
       displayName: string
       role: "admin" | "scouter"
       password?: string
-      title?: string | null
+      /** tag ids */
+      tags?: string[]
       /** a hash computed once for a batch sharing one password (createMany) */
       passwordHash?: string
     },
@@ -101,12 +115,13 @@ export class Users {
       tokens_valid_after: 0,
       created_at: now,
       updated_at: now,
-      title: input.title?.trim() || null,
+      title: null,
+      tags: JSON.stringify(this.checkTagIds(input.tags ?? [])),
     }
     const user = this.store.tx(() => {
       if (this.byUsername(username)) throw problem(409, "username_taken", { current: null })
       this.db.run(
-        `INSERT INTO users (id, username, display_name, role, active, password_hash, tokens_valid_after, created_at, updated_at, title)
+        `INSERT INTO users (id, username, display_name, role, active, password_hash, tokens_valid_after, created_at, updated_at, tags)
          VALUES (?, ?, ?, ?, 1, ?, 0, ?, ?, ?)`,
         row.id,
         row.username,
@@ -115,7 +130,7 @@ export class Users {
         row.password_hash,
         now,
         now,
-        row.title
+        row.tags
       )
       return this.publish(row, actorId, opId)
     })
@@ -127,12 +142,14 @@ export class Users {
    * once; a username that's taken or invalid is skipped, never failing the rest.
    */
   async createMany(
-    accounts: Array<{ username: string; displayName?: string; title?: string | null }>,
-    opts: { role: "admin" | "scouter"; password: string; title?: string | null },
+    accounts: Array<{ username: string; displayName?: string }>,
+    /** tagNames: names, created when missing (features/tags.md TG-7) */
+    opts: { role: "admin" | "scouter"; password: string; tagNames?: string[] },
     actorId?: string,
     opId?: string
   ): Promise<{ created: Rec[]; skipped: Array<{ username: string; code: string }> }> {
     const passwordHash = await hashPassword(opts.password)
+    const tags = this.resolveTagNames(opts.tagNames ?? [], actorId)
     const created: Rec[] = []
     const skipped: Array<{ username: string; code: string }> = []
     const seen = new Set<string>()
@@ -145,7 +162,7 @@ export class Users {
       seen.add(username.toLowerCase())
       try {
         const r = await this.create(
-          { username, displayName: a.displayName ?? "", role: opts.role, password: opts.password, passwordHash, title: a.title ?? opts.title ?? null },
+          { username, displayName: a.displayName ?? "", role: opts.role, password: opts.password, passwordHash, tags },
           actorId,
           opId ? `${opId}:${i}` : undefined
         )
@@ -162,7 +179,7 @@ export class Users {
   /** Role / active changes. Never demotes or deactivates the last active admin (409 last_admin). */
   update(
     id: string,
-    patch: { role?: "admin" | "scouter"; active?: boolean; displayName?: string; title?: string | null },
+    patch: { role?: "admin" | "scouter"; active?: boolean; displayName?: string; tags?: string[] },
     actorId?: string,
     opId?: string
   ): { user: Rec; roleChanged: boolean; deactivated: boolean } {
@@ -180,25 +197,129 @@ export class Users {
         role,
         active: active ? 1 : 0,
         display_name: patch.displayName?.trim() || u.display_name,
-        title: patch.title === undefined ? u.title : patch.title?.trim() || null,
+        tags: patch.tags === undefined ? u.tags : JSON.stringify(this.checkTagIds(patch.tags)),
         updated_at: now,
       }
       const roleChanged = role !== u.role
       const deactivated = u.active === 1 && !active
       if (roleChanged || deactivated) next.tokens_valid_after = now
       this.db.run(
-        "UPDATE users SET role = ?, active = ?, display_name = ?, title = ?, updated_at = ?, tokens_valid_after = ? WHERE id = ?",
+        "UPDATE users SET role = ?, active = ?, display_name = ?, tags = ?, updated_at = ?, tokens_valid_after = ? WHERE id = ?",
         next.role,
         next.active,
         next.display_name,
-        next.title,
+        next.tags,
         now,
         next.tokens_valid_after,
         id
       )
-      const changed = roleChanged || deactivated || next.active !== u.active || next.display_name !== u.display_name || next.title !== u.title
+      const changed = roleChanged || deactivated || next.active !== u.active || next.display_name !== u.display_name || next.tags !== u.tags
       const user = changed ? this.publish(next, actorId, opId) : (this.record(id) ?? this.publish(next, actorId, opId))
       return { user, roleChanged, deactivated }
+    })
+  }
+
+  // ---- tags (features/tags.md) ---------------------------------------------------------------
+
+  tags(): Tag[] {
+    return readTags(this.store.live("teamSettings", "team")?.tags)
+  }
+
+  /** Admins have every permission; others get the union of their tags' permissions. */
+  permissions(id: string): Set<TagPermission> {
+    const u = this.byId(id)
+    if (!u || u.active !== 1) return new Set()
+    if (u.role === "admin") return new Set(TAG_PERMISSIONS)
+    const mine = new Set(tagIds(u))
+    return new Set(this.tags().flatMap((t) => (mine.has(t.id) ? t.permissions : [])))
+  }
+
+  can(id: string, permission: TagPermission): boolean {
+    return this.permissions(id).has(permission)
+  }
+
+  /** Everyone with this tag (a tag is a group, TG-4). */
+  withTag(tagId: string): UserRow[] {
+    return this.all().filter((u) => tagIds(u).includes(tagId))
+  }
+
+  private checkTagIds(ids: readonly string[]): string[] {
+    const known = new Set(this.tags().map((t) => t.id))
+    const out = [...new Set(ids)]
+    const unknown = out.find((t) => !known.has(t))
+    if (unknown !== undefined)
+      throw problem(422, "validation_failed", { errors: [{ path: "tags", code: "unknown_tag", message: "That tag doesn’t exist." }] })
+    return out
+  }
+
+  /** Tag ids for names, any case; missing names become new tags with no permissions (TG-7). */
+  resolveTagNames(names: readonly string[], actorId?: string): string[] {
+    const wanted = cleanTagNames(names)
+    if (!wanted.length) return []
+    return this.store.tx(() => {
+      const tags = this.tags()
+      const ids: string[] = []
+      let added = false
+      for (const name of wanted) {
+        const hit = tags.find((t) => t.name.toLowerCase() === name.toLowerCase())
+        if (hit) ids.push(hit.id)
+        else {
+          const t: Tag = { id: uuidv7(this.store.now()), name, permissions: [] }
+          tags.push(t)
+          ids.push(t.id)
+          added = true
+        }
+      }
+      if (added) this.writeTags(tags, actorId)
+      return ids
+    })
+  }
+
+  private writeTags(tags: Tag[], actorId?: string) {
+    const current = this.store.live("teamSettings", "team")
+    const next: Rec = { ...(current ?? { id: "team", teamNumber: null }), id: "team", tags, rev: (current?.rev ?? 0) + 1, updatedAt: iso(this.store.now()) }
+    this.store.put("teamSettings", next, { actorId, source: actorId ? "client" : "system" })
+  }
+
+  /** Removes deleted tags from everyone (TG-6). */
+  pruneTags(actorId?: string): void {
+    const known = new Set(this.tags().map((t) => t.id))
+    this.store.tx(() => {
+      for (const u of this.all()) {
+        const ids = tagIds(u)
+        const kept = ids.filter((t) => known.has(t))
+        if (kept.length === ids.length) continue
+        const next = { ...u, tags: JSON.stringify(kept), updated_at: this.store.now() }
+        this.db.run("UPDATE users SET tags = ?, updated_at = ? WHERE id = ?", next.tags, next.updated_at, u.id)
+        this.publish(next, actorId)
+      }
+    })
+  }
+
+  /**
+   * One-time upgrade from titles (TG-5): a Mentor tag with Manage Sharing, and each title becomes a
+   * tag on its user. Runs once: afterwards teamSettings.tags exists.
+   */
+  migrateTitles(): void {
+    const settings = this.store.live("teamSettings", "team")
+    if (!settings || Array.isArray(settings.tags)) return
+    this.store.tx(() => {
+      const tags: Tag[] = defaultTags(uuidv7(this.store.now()))
+      const byName = (name: string) => tags.find((t) => t.name.toLowerCase() === name.toLowerCase())
+      const titled = this.all().filter((u) => u.title?.trim())
+      for (const u of titled) {
+        const [name] = cleanTagNames([u.title ?? ""])
+        if (!name) continue
+        let t = byName(name)
+        if (!t) {
+          t = { id: uuidv7(this.store.now()), name, permissions: [] }
+          tags.push(t)
+        }
+        const next = { ...u, title: null, tags: JSON.stringify([...new Set([...tagIds(u), t.id])]), updated_at: this.store.now() }
+        this.db.run("UPDATE users SET title = NULL, tags = ?, updated_at = ? WHERE id = ?", next.tags, next.updated_at, u.id)
+        this.publish(next)
+      }
+      this.writeTags(tags.slice(0, 50))
     })
   }
 

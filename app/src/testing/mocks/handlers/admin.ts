@@ -82,7 +82,10 @@ export const adminHandlers = [
   http.put("*/api/v1/team-settings", async ({ request }) => {
     const body = (await request.json()) as {
       baseRev?: number
-      record?: { teamNumber?: number | null }
+      record?: {
+        teamNumber?: number | null
+        tags?: Array<{ id: string; name: string; permissions: string[] }>
+      }
     }
     return idempotent(request, body, () => {
       if (mockBackend.role !== "admin") return problem(403, "role_required")
@@ -96,6 +99,7 @@ export const adminHandlers = [
       const record = {
         ...current,
         teamNumber: body.record?.teamNumber ?? null,
+        tags: body.record?.tags ?? current.tags ?? [],
         rev: current.rev + 1,
         updatedAt: mockBackend.now(),
       }
@@ -181,7 +185,7 @@ export const adminHandlers = [
       username: string
       displayName: string
       role: string
-      title?: string | null
+      tags?: string[]
     }
     return idempotent(request, body, () => {
       if (mockBackend.role !== "admin") return problem(403, "role_required")
@@ -200,7 +204,7 @@ export const adminHandlers = [
         displayName: body.displayName,
         role: body.role,
         active: true,
-        title: body.title ?? null,
+        tags: body.tags ?? [],
       }
       mockBackend.users.set(user.id, user)
       const passphrase = `${WORDS[n % WORDS.length] ?? "maple"}-${WORDS[(n + 2) % WORDS.length] ?? "rocket"}-${WORDS[(n + 4) % WORDS.length] ?? "harbor"}-${10 + n}`
@@ -213,11 +217,12 @@ export const adminHandlers = [
     const body = (await request.json()) as {
       role: string
       password: string
-      title?: string | null
+      tags?: string[]
       accounts: Array<{ username: string; displayName?: string }>
     }
     return idempotent(request, body, () => {
       if (mockBackend.role !== "admin") return problem(403, "role_required")
+      const tags = mockTagIds(body.tags ?? [])
       const created: Array<MockRecord> = []
       const skipped: Array<{ username: string; code: string }> = []
       const seen = new Set<string>()
@@ -248,7 +253,7 @@ export const adminHandlers = [
           displayName: a.displayName?.trim() || username,
           role: body.role,
           active: true,
-          title: body.title ?? null,
+          tags,
         }
         mockBackend.users.set(user.id, user)
         const account: MockAccount = {
@@ -269,7 +274,7 @@ export const adminHandlers = [
     const body = (await request.json()) as {
       role?: string
       active?: boolean
-      title?: string | null
+      tags?: string[]
     }
     return idempotent(request, body, () => {
       if (mockBackend.role !== "admin") return problem(403, "role_required")
@@ -326,3 +331,44 @@ export const adminHandlers = [
     problemResponse(404, "not_found")
   ),
 ]
+
+/** Tag ids for names, any case; missing names become tags (features/tags.md TG-7). */
+function mockTagIds(names: ReadonlyArray<string>): string[] {
+  if (names.length === 0) return []
+  const current = mockBackend.records.get("teamSettings:team") ?? {
+    id: "team",
+    rev: 0,
+    updatedAt: mockBackend.now(),
+    teamNumber: null,
+  }
+  const tags = [
+    ...((current.tags as
+      Array<{ id: string; name: string; permissions: string[] }> | undefined) ??
+      []),
+  ]
+  const ids = names.map((name) => {
+    const hit = tags.find((t) => t.name.toLowerCase() === name.toLowerCase())
+    if (hit) return hit.id
+    const t = { id: crypto.randomUUID(), name, permissions: [] }
+    tags.push(t)
+    return t.id
+  })
+  const record = {
+    ...current,
+    tags,
+    rev: current.rev + 1,
+    updatedAt: mockBackend.now(),
+  }
+  mockBackend.records.set("teamSettings:team", record)
+  mockBackend.append("global", "teamSettings", {
+    v: 1,
+    entity: "teamSettings",
+    op: "upsert",
+    id: "team",
+    rev: record.rev,
+    eventKey: null,
+    ts: record.updatedAt,
+    data: record,
+  })
+  return ids
+}

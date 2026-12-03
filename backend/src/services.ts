@@ -151,6 +151,7 @@ export function createServices(config: Config, o: ServiceOverrides = {}) {
   )
 
   settings.ensureTeamSettings(team.number > 0 ? team.number : null)
+  users.migrateTitles()
 
   return {
     config,

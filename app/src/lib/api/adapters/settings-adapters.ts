@@ -15,6 +15,7 @@ export const teamSettingsAdapter: EntityAdapter<"teamSettings"> = {
     ...serverMeta(w),
     id: "team",
     teamNumber: w.teamNumber ?? null,
+    tags: w.tags ?? [],
     syncState: "synced",
   }),
 }

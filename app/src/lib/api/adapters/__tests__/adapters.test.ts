@@ -184,15 +184,15 @@ describe("meta, session and problems", () => {
     })
   })
 
-  it("decodes the session's team, topic root and title (features/multi-team.md)", () => {
+  it("decodes the session's team, topic root and tags (features/multi-team.md, tags.md)", () => {
     const r = decodeSession({
       ...login,
-      user: { ...login.user, title: "Mentor" },
+      user: { ...login.user, tags: ["t1"] },
       team: { number: 2276, name: "Robo Rams" },
       mqttTopicRoot: "vscout/t/2276/",
     })
     expect(r.ok && r.value).toMatchObject({
-      user: { title: "Mentor" },
+      user: { tags: ["t1"] },
       team: { number: 2276, name: "Robo Rams" },
       mqttTopicRoot: "vscout/t/2276/",
     })

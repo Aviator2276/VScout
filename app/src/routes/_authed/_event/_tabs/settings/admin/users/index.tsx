@@ -12,11 +12,12 @@ import { StackPage } from "@/components/layout/stack-page"
 import { List } from "@/components/list/list"
 import { Sheet } from "@/components/overlays/sheet"
 import { useToast } from "@/components/overlays/toaster"
-import { useUsers } from "@/features/admin/api/get-admin"
+import { useTags, useUsers } from "@/features/admin/api/get-admin"
 import { BulkAccountsSheet } from "@/features/admin/components/bulk-accounts-sheet"
 import { useOnline } from "@/hooks/use-online"
 import { useAdminActions } from "@/lib/db/react/data-runtime"
 import type { UserRecord } from "@/lib/db/types"
+import { tagNames } from "@/lib/tags/tags"
 
 export const Route = createFileRoute(
   "/_authed/_event/_tabs/settings/admin/users/"
@@ -24,6 +25,8 @@ export const Route = createFileRoute(
   validateSearch: z.object({
     q: z.string().max(60).optional().catch(undefined),
     role: z.enum(["admin", "scouter"]).optional().catch(undefined),
+    /** a tag id: everyone with the tag (features/tags.md TG-4) */
+    tag: z.string().max(40).optional().catch(undefined),
     sheet: z.enum(["new", "bulk"]).optional().catch(undefined),
   }),
   component: Users,
@@ -38,6 +41,8 @@ function Users() {
   const navigate = Route.useNavigate()
   const online = useOnline()
   const state = useUsers(online)
+  const tags = useTags() ?? []
+  const tag = tags.find((t) => t.id === search.tag)
   const q = (search.q ?? "").trim().toLowerCase()
   const shown =
     state.status === "success"
@@ -46,6 +51,7 @@ function Users() {
             (u) =>
               u.role !== "guest" &&
               (!search.role || u.role === search.role) &&
+              (!tag || (u.tags ?? []).includes(tag.id)) &&
               (!q ||
                 u.displayName.toLowerCase().includes(q) ||
                 u.username.toLowerCase().includes(q))
@@ -91,11 +97,16 @@ function Users() {
           { value: "all", label: "All" },
           { value: "admin", label: "Admins" },
           { value: "scouter", label: "Scouters" },
+          ...tags.map((t) => ({ value: `tag:${t.id}`, label: t.name })),
         ]}
-        value={search.role ?? "all"}
+        value={search.role ?? (tag ? `tag:${tag.id}` : "all")}
         onValueChange={(v) =>
           void navigate({
-            search: (p) => ({ ...p, role: v === "all" ? undefined : v }),
+            search: (p) => ({
+              ...p,
+              role: v === "admin" || v === "scouter" ? v : undefined,
+              tag: v.startsWith("tag:") ? v.slice(4) : undefined,
+            }),
             replace: true,
           })
         }
@@ -114,7 +125,9 @@ function Users() {
         <DataView.Empty
           icon={UsersRound}
           title={
-            q || search.role ? "No users match" : "No users yet. Add your team."
+            q || search.role || tag
+              ? "No users match"
+              : "No users yet. Add your team."
           }
         />
         <DataView.Error title="Couldn’t load users." />
@@ -125,7 +138,11 @@ function Users() {
                 <List.Row
                   key={u.id}
                   title={u.displayName}
-                  subtitle={`@${u.username}${u.title ? ` · ${u.title}` : ""}${u.active ? "" : " · Deactivated"}`}
+                  subtitle={[
+                    `@${u.username}`,
+                    ...tagNames(u.tags, tags),
+                    ...(u.active ? [] : ["Deactivated"]),
+                  ].join(" · ")}
                   detail={ROLE[u.role]}
                   href={`/settings/admin/users/${u.id}`}
                 />
@@ -137,6 +154,7 @@ function Users() {
       <BulkAccountsSheet
         open={search.sheet === "bulk"}
         online={online}
+        tagOptions={tags.map((t) => t.name)}
         // the generic copy, not the transport's message
         onCreate={(input) =>
           admin

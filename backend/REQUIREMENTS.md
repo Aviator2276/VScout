@@ -1289,7 +1289,7 @@ Usernames become unique *per team*.
 | 7 | Cost | Free, for teams that co-op with us | no quotas or plans |
 | — | Server admin | A separate account, not a team admin; it can't read any team's data | `PLATFORM_ADMIN_USERNAME` / `_PASSWORD` |
 | — | Many accounts | Team admins and the server admin add many scout or mentor accounts with one common password; changing it is optional | `POST /admin/users/bulk`, `POST /platform/teams/:n/accounts` |
-| — | Mentor | A title (label), not a role | `users.title` |
+| — | Mentor | A tag, not a role (2026-12-03). Tags can give permissions; Mentor can manage sharing | `teamSettings.tags`, `users.tags` (`.plan/features/tags.md`) |
 
 **Changes from the proposal**
 

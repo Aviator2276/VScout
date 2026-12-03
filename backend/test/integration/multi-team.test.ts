@@ -253,17 +253,18 @@ describe("MT-C realtime", () => {
   })
 })
 
-describe("MT-D bulk accounts and titles", () => {
+describe("MT-D bulk accounts", () => {
   it("creates many accounts with one password, skipping duplicates and bad names", async () => {
     const a = await member(2276, "alex", "admin")
     await member(2276, "taken")
     const r = await call("POST", "/admin/users/bulk", {
       token: a.token,
-      body: { role: "scouter", password: "season-2026", title: null, accounts: [{ username: "sam" }, { username: "jo", title: "Mentor" }, { username: "taken" }, { username: "sam" }, { username: "bad name" }] },
+      body: { role: "scouter", password: "season-2026", tags: ["Pit Crew"], accounts: [{ username: "sam" }, { username: "jo" }, { username: "taken" }, { username: "sam" }, { username: "bad name" }] },
     })
     expect(r.status).toBe(200)
     expect(r.body.created.map((u: { username: string }) => u.username)).toEqual(["sam", "jo"])
-    expect(r.body.created[1].title).toBe("Mentor")
+    const pit = (await env.registry.open(2276)).s.users.tags().find((t) => t.name === "Pit Crew")
+    expect(r.body.created[1].tags).toEqual([pit?.id])
     expect(r.body.skipped).toEqual([
       { username: "taken", code: "username_taken" },
       { username: "sam", code: "duplicate_in_list" },

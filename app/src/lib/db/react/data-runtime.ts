@@ -1,5 +1,6 @@
 // What the data-state hooks need from the running app: the db, the sync status mirror and whether
 // the engine can sync right now. Provided once by the app shell (src/app), mocked in tests.
+import type { Tag } from "@/lib/tags/tags"
 import type { NetworkTelemetry } from "@/lib/network/network-telemetry"
 import { createContext, use, useSyncExternalStore } from "react"
 import type { VScoutDB } from "@/lib/db/schema"
@@ -68,6 +69,8 @@ export interface AdminActions {
     patch: EventSettingsPatch
   ) => Promise<void>
   setTeamNumber: (teamNumber: number | null) => Promise<void>
+  /** replaces the tag list (features/tags.md) */
+  saveTags: (tags: ReadonlyArray<Tag>) => Promise<void>
   createDemoEvent: (
     options: DemoEventOptions
   ) => Promise<

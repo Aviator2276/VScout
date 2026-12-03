@@ -1,6 +1,7 @@
 // Server admin requests (lib/contracts/platform.ts). HTTP only (class "auth"): the platform API
 // isn't reachable over a team's MQTT RPC. The token is passed per call and kept in memory by the
 // screen; nothing here touches the team database.
+import { z } from "zod"
 import type { ApiClient } from "@/lib/api/api-client"
 import { isoToMs } from "@/lib/api/adapters/time"
 import {
@@ -170,5 +171,27 @@ export async function createAccounts(
       username: s.username,
       code: s.code,
     })),
+  }
+}
+
+const teamTags = z.looseObject({
+  items: z.array(z.looseObject({ id: z.string(), name: z.string().min(1) })),
+})
+
+/** A team's tag names, for the bulk accounts sheet (features/tags.md). Older servers: none. */
+export async function teamTagNames(
+  api: ApiClient,
+  token: string,
+  team: number
+): Promise<string[]> {
+  try {
+    const res = await call(api, token, {
+      method: "GET",
+      path: `/platform/teams/${team}/tags`,
+    })
+    const p = teamTags.safeParse(res.body)
+    return p.success ? p.data.items.map((t) => t.name) : []
+  } catch {
+    return []
   }
 }

@@ -76,7 +76,7 @@ export async function authRoutes(api: FastifyInstance, ctx: Ctx) {
     else {
       const u = s.users.byId(p.id)
       if (!u) throw problem(401, "token_invalid")
-      user = { id: u.id, username: u.username, displayName: u.display_name, role: u.role, teamNumber, ...(u.title ? { title: u.title } : {}) }
+      user = { id: u.id, username: u.username, displayName: u.display_name, role: u.role, teamNumber, tags: (s.users.record(u.id)?.tags as string[] | undefined) ?? [] }
     }
     return {
       user,

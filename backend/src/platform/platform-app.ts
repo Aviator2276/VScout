@@ -25,7 +25,7 @@ import { iso } from "../lib/clock.js"
 import { burnPasswordCheck, hashPassword, verifyPassword } from "../lib/passwords.js"
 import { HttpProblem, problem, zodErrors } from "../lib/problem.js"
 import { RateLimiter } from "../lib/rate-limit.js"
-import { bulkUsersBody } from "../routes/admin.js"
+import { bulkTagNames, bulkUsersBody } from "../routes/admin.js"
 import type { TeamRegistry, TeamRow } from "./registry.js"
 
 interface AdminRow {
@@ -190,6 +190,9 @@ export async function buildPlatformApp(registry: TeamRegistry): Promise<FastifyI
         username: z.string().min(2).max(40),
         displayName: z.string().max(60).optional(),
         password: z.string().min(8).max(200).optional(),
+        /** tag names, created when missing (features/tags.md) */
+        tags: z.array(z.string().trim().min(1).max(24)).max(10).optional(),
+        /** older apps: becomes a tag */
         title: z.string().trim().max(40).nullable().optional(),
       })
       .optional(),
@@ -205,7 +208,7 @@ export async function buildPlatformApp(registry: TeamRegistry): Promise<FastifyI
         username: body.admin.username,
         displayName: body.admin.displayName ?? "",
         role: "admin",
-        title: body.admin.title ?? null,
+        tags: rt.s.users.resolveTagNames([...(body.admin.tags ?? []), ...(body.admin.title ? [body.admin.title] : [])]),
         ...(body.admin.password ? { password: body.admin.password } : {}),
       })
       rt.s.settings.userSettings(String(r.user.id))
@@ -237,9 +240,17 @@ export async function buildPlatformApp(registry: TeamRegistry): Promise<FastifyI
     if (t.status === "deleting") throw problem(409, "team_suspended")
     const body = parse(bulkUsersBody, req.body)
     const rt = await registry.open(t.number)
-    const r = await rt.s.users.createMany(body.accounts, { role: body.role, password: body.password, title: body.title ?? null })
+    const r = await rt.s.users.createMany(body.accounts, { role: body.role, password: body.password, tagNames: bulkTagNames(body) })
     for (const u of r.created) rt.s.settings.userSettings(String(u.id))
     return r
+  })
+
+  /** the team's tag names, for the bulk accounts sheet */
+  app.get<{ Params: { n: string } }>("/api/v1/platform/teams/:n/tags", async (req) => {
+    await admin(req)
+    const t = teamParam(req.params.n)
+    const rt = await registry.open(t.number)
+    return { items: rt.s.users.tags().map((x) => ({ id: x.id, name: x.name })) }
   })
 
   app.get<{ Params: { n: string } }>("/api/v1/platform/teams/:n/export", async (req, reply) => {

@@ -13,6 +13,9 @@ const createUserBody = z.object({
   username: z.string().min(2).max(40),
   displayName: z.string().max(60).optional().default(""),
   role: z.enum(["admin", "scouter"]).default("scouter"),
+  /** tag ids */
+  tags: z.array(z.string().min(1).max(40)).max(50).optional(),
+  /** older apps: becomes a tag */
   title: z.string().trim().max(40).nullable().optional(),
 })
 
@@ -20,24 +23,31 @@ const createUserBody = z.object({
 export const bulkUsersBody = z.object({
   role: z.enum(["admin", "scouter"]).default("scouter"),
   password: z.string().min(8).max(200),
+  /** tag names for every new account, created when missing (features/tags.md TG-7) */
+  tags: z.array(z.string().trim().min(1).max(24)).max(10).optional(),
+  /** older apps: becomes a tag */
   title: z.string().trim().max(40).nullable().optional(),
   accounts: z
     .array(
       z.object({
         username: z.string().min(1).max(40),
         displayName: z.string().max(60).optional(),
-        title: z.string().trim().max(40).nullable().optional(),
       })
     )
     .min(1)
     .max(200),
 })
 
+export const bulkTagNames = (b: z.infer<typeof bulkUsersBody>): string[] => [...(b.tags ?? []), ...(b.title ? [b.title] : [])]
+
 const patchUserBody = z.object({
   role: z.enum(["admin", "scouter"]).optional(),
   active: z.boolean().optional(),
   scouterLevel: z.enum(["new", "experienced"]).optional(),
   displayName: z.string().min(1).max(60).optional(),
+  /** tag ids; replaces the person's tags */
+  tags: z.array(z.string().min(1).max(40)).max(50).optional(),
+  /** older apps: adds a tag */
   title: z.string().trim().max(40).nullable().optional(),
 })
 
@@ -83,8 +93,8 @@ export async function adminRoutes(api: FastifyInstance, ctx: Ctx) {
   api.post("/admin/users", async (req, reply) => {
     const p = await admin(req)
     return ctx.idem(req, reply, p, async () => {
-      const body = parse(createUserBody, req.body)
-      const created = await s.users.create(body, p.id, opId(req))
+      const { title, tags, ...body } = parse(createUserBody, req.body)
+      const created = await s.users.create({ ...body, tags: [...(tags ?? []), ...(title ? s.users.resolveTagNames([title], p.id) : [])] }, p.id, opId(req))
       s.settings.userSettings(String(created.user.id))
       return { status: 201, body: created, redact: ["passphrase"] }
     })
@@ -94,7 +104,7 @@ export async function adminRoutes(api: FastifyInstance, ctx: Ctx) {
     const p = await admin(req)
     return ctx.idem(req, reply, p, async () => {
       const body = parse(bulkUsersBody, req.body)
-      const r = await s.users.createMany(body.accounts, { role: body.role, password: body.password, title: body.title ?? null }, p.id, opId(req))
+      const r = await s.users.createMany(body.accounts, { role: body.role, password: body.password, tagNames: bulkTagNames(body) }, p.id, opId(req))
       for (const u of r.created) s.settings.userSettings(String(u.id))
       return { status: 200, body: r }
     })
@@ -103,7 +113,11 @@ export async function adminRoutes(api: FastifyInstance, ctx: Ctx) {
   api.patch<{ Params: { id: string } }>("/admin/users/:id", async (req, reply) => {
     const p = await admin(req)
     return ctx.idem(req, reply, p, () => {
-      const body = parse(patchUserBody, req.body)
+      const { title, ...body } = parse(patchUserBody, req.body)
+      if (title && body.tags === undefined) {
+        const current = (s.users.record(req.params.id)?.tags as string[] | undefined) ?? []
+        body.tags = [...current, ...s.users.resolveTagNames([title], p.id)]
+      }
       const { user, roleChanged, deactivated } = s.users.update(req.params.id, body, p.id, opId(req))
       if (body.scouterLevel) s.settings.setScouterLevel(req.params.id, body.scouterLevel, p.id, opId(req))
       if (roleChanged) {
@@ -154,7 +168,11 @@ export async function adminRoutes(api: FastifyInstance, ctx: Ctx) {
 
   api.put("/team-settings", async (req, reply) => {
     const p = await ctx.auth(req)
-    return ctx.idem(req, reply, p, () => ({ status: 200, body: s.settings.putTeamSettings(req.body, p, opId(req)) }))
+    return ctx.idem(req, reply, p, () => {
+      const body = s.settings.putTeamSettings(req.body, p, opId(req))
+      s.users.pruneTags(p.id)
+      return { status: 200, body }
+    })
   })
 
   api.put<{ Params: { ek: string } }>("/events/:ek/settings", async (req, reply) => {

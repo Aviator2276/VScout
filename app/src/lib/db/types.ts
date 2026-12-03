@@ -1,6 +1,7 @@
 // Domain record shapes stored in Dexie (systems/data-layer.md §3–4). Times are epoch ms.
 // Wire shapes live in lib/contracts; lib/api/adapters maps wire → these types (ADR-071).
 // Phase 1 track 4 (data layer) adds the schema and tables around them.
+import type { Tag } from "@/lib/tags/tags"
 import type { WireAllianceBoard } from "@/lib/contracts/alliance-board"
 import type { WireComment } from "@/lib/contracts/comment"
 import type { WireEvent, WireEventTeam, WireTeam } from "@/lib/contracts/event"
@@ -103,6 +104,8 @@ export type UserRecord = ServerMeta & KnownOmit<WireUser, Meta>
 export type TeamSettingsRecord = ServerMeta & {
   id: "team"
   teamNumber: number | null
+  /** features/tags.md; absent on older servers and rows stored before tags */
+  tags?: ReadonlyArray<Tag>
   syncState: SyncState
 }
 

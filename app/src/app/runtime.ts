@@ -23,7 +23,11 @@ import {
   revokeSessions,
   saveGuestAccess,
 } from "@/lib/sync/admin-actions"
-import { patchEventSettings, setTeamNumber } from "@/lib/sync/admin-writes"
+import {
+  patchEventSettings,
+  saveTags,
+  setTeamNumber,
+} from "@/lib/sync/admin-writes"
 import {
   browserVideoWorker,
   createVideoManager,
@@ -689,6 +693,7 @@ export function createAppRuntime(o: RuntimeOptions) {
       patchEventSettings: (eventKey, patch) =>
         patchEventSettings(writer, eventKey, patch),
       setTeamNumber: (n) => setTeamNumber(writer, n),
+      saveTags: (tags) => saveTags(writer, tags),
       // the new (or removed) event arrives through the change feed; pull it now
       createDemoEvent: async (options) => {
         const r = await createDemoEvent(liveDeps(), options)

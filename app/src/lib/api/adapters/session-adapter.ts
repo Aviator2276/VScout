@@ -12,7 +12,8 @@ export interface SessionUser {
   displayName: string
   role: Role
   teamNumber: number | null
-  title: string | null
+  /** tag ids (features/tags.md) */
+  tags: string[]
 }
 
 export interface SessionTeam {
@@ -41,7 +42,7 @@ function toUser(u: WireAuthUser): SessionUser {
     displayName: u.displayName,
     role: u.role,
     teamNumber: u.teamNumber ?? null,
-    title: u.title ?? null,
+    tags: u.tags ?? [],
   }
 }
 
