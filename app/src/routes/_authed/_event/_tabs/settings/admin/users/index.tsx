@@ -33,6 +33,7 @@ const ROLE = { admin: "Admin", scouter: "Scouter", guest: "Guest" }
 
 // AD2: accounts, filtered by role and name. New accounts get a passphrase shown once.
 function Users() {
+  const admin = useAdminActions()
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
   const online = useOnline()
@@ -136,6 +137,12 @@ function Users() {
       <BulkAccountsSheet
         open={search.sheet === "bulk"}
         online={online}
+        // the generic copy, not the transport's message
+        onCreate={(input) =>
+          admin
+            .createUsers(input)
+            .then((r) => (r.kind === "error" ? { kind: "error" as const } : r))
+        }
         onClose={() =>
           void navigate({
             search: (p) => ({ ...p, sheet: undefined }),

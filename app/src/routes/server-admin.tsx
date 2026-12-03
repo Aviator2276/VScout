@@ -5,8 +5,10 @@ import { DataView } from "@/components/data-view/data-view"
 import { StackPage } from "@/components/layout/stack-page"
 import { List } from "@/components/list/list"
 import { Button } from "@/components/controls/button"
+import { BulkAccountsSheet } from "@/features/admin/components/bulk-accounts-sheet"
 import { exportTeam } from "@/features/server-admin/api/export-team"
 import {
+  createAccounts,
   createTeam,
   deleteTeam,
   listTeams,
@@ -49,6 +51,9 @@ function ServerAdmin() {
   })
   const [selected, setSelected] = useState<number | null>(null)
   const [adding, setAdding] = useState(false)
+  const [addingAccounts, setAddingAccounts] = useState<PlatformTeam | null>(
+    null
+  )
   const [ended, setEnded] = useState(false)
   const [attempt, setAttempt] = useState(0)
 
@@ -208,6 +213,10 @@ function ServerAdmin() {
               ).team
             )
           },
+          addAccounts: () => {
+            setAddingAccounts(team)
+            setSelected(null)
+          },
           exportData: async () => {
             if (!team) return
             await exportTeam(token, team.number).catch(() => {
@@ -220,6 +229,32 @@ function ServerAdmin() {
               (await deleteTeam(api, token, team.number).catch(fail)).team
             )
           },
+        }}
+      />
+      <BulkAccountsSheet
+        open={addingAccounts !== null}
+        online={online}
+        {...(addingAccounts ? { teamName: teamLabel(addingAccounts) } : {})}
+        onClose={() => setAddingAccounts(null)}
+        onCreate={async (input) => {
+          if (!addingAccounts) return { kind: "error" }
+          try {
+            const r = await createAccounts(
+              api,
+              token,
+              addingAccounts.number,
+              input
+            )
+            // refresh the account count
+            setAttempt((n) => n + 1)
+            return { kind: "ok", ...r }
+          } catch (error) {
+            if (isSessionEnded(error)) {
+              setSession(null)
+              setEnded(true)
+            }
+            return { kind: "error", message: platformMessage(error) }
+          }
         }}
       />
       <NewTeamSheet

@@ -9,6 +9,9 @@ import {
   platformTeamList,
   platformTeamResponse,
 } from "@/lib/contracts/platform"
+import { bulkUsersResponse } from "@/lib/contracts/team"
+import type { BulkUsersRequest } from "@/lib/contracts/team"
+import type { BulkUsersResult } from "@/lib/sync/admin-actions"
 import type {
   CreateTeamRequest,
   WirePlatformTeam,
@@ -144,5 +147,28 @@ export async function platformInfo(
   return {
     defaultTeam: p.data.defaultTeam,
     deleteGraceDays: p.data.deleteGraceDays,
+  }
+}
+
+/** POST /platform/teams/:n/accounts: many accounts with one common password (MT-12) */
+export async function createAccounts(
+  api: ApiClient,
+  token: string,
+  team: number,
+  body: BulkUsersRequest
+): Promise<BulkUsersResult> {
+  const res = await call(api, token, {
+    method: "POST",
+    path: `/platform/teams/${team}/accounts`,
+    body,
+  })
+  const p = bulkUsersResponse.safeParse(res.body)
+  if (!p.success) throw new UnexpectedResponse()
+  return {
+    created: p.data.created.map((u) => ({ id: u.id, username: u.username })),
+    skipped: p.data.skipped.map((s) => ({
+      username: s.username,
+      code: s.code,
+    })),
   }
 }

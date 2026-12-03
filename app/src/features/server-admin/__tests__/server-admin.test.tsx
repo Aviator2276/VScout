@@ -102,6 +102,7 @@ describe("a team's actions", () => {
     rename: vi.fn(async () => {}),
     setStatus: vi.fn(async () => {}),
     exportData: vi.fn(async () => {}),
+    addAccounts: vi.fn(),
     remove: vi.fn(async () => {}),
   })
 
@@ -112,6 +113,8 @@ describe("a team's actions", () => {
     )
     await userEvent.click(screen.getByRole("button", { name: "Pause Team" }))
     expect(a.setStatus).toHaveBeenCalledWith("suspended")
+    await userEvent.click(screen.getByRole("button", { name: "Add Accounts…" }))
+    expect(a.addAccounts).toHaveBeenCalled()
     await userEvent.click(screen.getByRole("button", { name: "Export Data" }))
     expect(a.exportData).toHaveBeenCalled()
     await userEvent.click(screen.getByRole("button", { name: "Delete Team…" }))

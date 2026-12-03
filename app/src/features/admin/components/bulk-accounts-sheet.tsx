@@ -6,7 +6,7 @@ import { Button } from "@/components/controls/button"
 import { ChoiceChips } from "@/components/controls/choice-chips"
 import { TextArea, TextField } from "@/components/form/text-field"
 import { Sheet } from "@/components/overlays/sheet"
-import { useAdminActions } from "@/lib/db/react/data-runtime"
+import type { BulkUsersRequest } from "@/lib/contracts/team"
 import type { BulkUsersResult } from "@/lib/sync/admin-actions"
 import {
   MAX_ACCOUNTS,
@@ -21,12 +21,23 @@ export function BulkAccountsSheet({
   open,
   online,
   onClose,
+  onCreate,
+  teamName,
 }: {
   open: boolean
   online: boolean
   onClose: () => void
+  /** a team admin: POST /admin/users/bulk; the server admin: POST /platform/teams/:n/accounts */
+  onCreate: (
+    input: BulkUsersRequest
+  ) => Promise<
+    | ({ kind: "ok" } & BulkUsersResult)
+    | { kind: "offline" }
+    | { kind: "error"; message?: string }
+  >
+  /** shown in the title when the server admin adds accounts to a team */
+  teamName?: string
 }) {
-  const admin = useAdminActions()
   const [lines, setLines] = useState("")
   const [password, setPassword] = useState("")
   const [title, setTitle] = useState("")
@@ -62,7 +73,7 @@ export function BulkAccountsSheet({
     if (!ready) return
     setBusy(true)
     setError(null)
-    const r = await admin.createUsers({
+    const r = await onCreate({
       role,
       password,
       title: title.trim() || null,
@@ -76,14 +87,20 @@ export function BulkAccountsSheet({
       setError(
         r.kind === "offline"
           ? "You’re offline. Try again when connected."
-          : "Couldn’t create the accounts. Try again."
+          : (r.message ?? "Couldn’t create the accounts. Try again.")
       )
   }
 
   return (
     <Sheet open={open} onOpenChange={(o) => (o ? undefined : close())}>
       <Sheet.Content
-        title={result ? "Accounts Created" : "Add Several Accounts"}
+        title={
+          result
+            ? "Accounts Created"
+            : teamName
+              ? `Add Accounts to ${teamName}`
+              : "Add Several Accounts"
+        }
         detent="large"
         closeLabel={result ? "Done" : "Close"}
       >

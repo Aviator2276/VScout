@@ -12,6 +12,8 @@ export interface TeamSheetActions {
   rename: (name: string) => Promise<void>
   setStatus: (status: "active" | "suspended") => Promise<void>
   exportData: () => Promise<void>
+  /** opens the bulk accounts sheet for this team */
+  addAccounts: () => void
   remove: () => Promise<void>
 }
 
@@ -118,6 +120,15 @@ function TeamActions({
           }
         >
           {team.status === "active" ? "Pause Team" : "Resume Team"}
+        </Button>
+      )}
+      {deleting ? null : (
+        <Button
+          variant="secondary"
+          disabled={busy}
+          onClick={actions.addAccounts}
+        >
+          Add Accounts…
         </Button>
       )}
       <Button

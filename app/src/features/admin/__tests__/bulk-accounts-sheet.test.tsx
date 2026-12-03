@@ -3,17 +3,17 @@ import userEvent from "@testing-library/user-event"
 import { App } from "konsta/react"
 import { describe, expect, it, vi } from "vitest"
 import type { AdminActions } from "@/lib/db/react/data-runtime"
-import { createTestRuntime } from "@/testing/data-runtime"
 import { BulkAccountsSheet } from "../components/bulk-accounts-sheet"
 
 function mount(createUsers: AdminActions["createUsers"], online = true) {
-  const t = createTestRuntime({ viewer: { userId: "a1", role: "admin" } })
-  t.runtime.admin = { createUsers } as unknown as AdminActions
   render(
     <App theme="ios">
-      <t.wrapper>
-        <BulkAccountsSheet open online={online} onClose={() => {}} />
-      </t.wrapper>
+      <BulkAccountsSheet
+        open
+        online={online}
+        onClose={() => {}}
+        onCreate={createUsers}
+      />
     </App>
   )
 }
@@ -72,6 +72,26 @@ describe("Add Several Accounts (features/multi-team.md MT-12)", () => {
     expect(
       screen.getByRole("button", { name: "Create 1 Account" })
     ).toBeDisabled()
+  })
+
+  it("shows the caller's message when it fails", async () => {
+    mount(
+      vi.fn(async () => ({
+        kind: "error" as const,
+        message: "Team 1234 is paused.",
+      }))
+    )
+    await userEvent.type(screen.getByLabelText("Accounts"), "alex")
+    await userEvent.type(
+      screen.getByLabelText("Common Password"),
+      "long enough"
+    )
+    await userEvent.click(
+      screen.getByRole("button", { name: "Create 1 Account" })
+    )
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Team 1234 is paused."
+    )
   })
 
   it("needs a connection", () => {
