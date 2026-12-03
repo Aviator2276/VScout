@@ -159,3 +159,7 @@ temp/
 
 vscout-agent-kit.zip
 fixes.md
+
+# docker/compose.yaml bind mounts
+docker/data/
+docker/backups/

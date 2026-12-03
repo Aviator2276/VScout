@@ -1312,8 +1312,9 @@ picker) unless `PUBLIC_TEAM_LIST=false`.
 
 ## 18. Self-hosting one or several teams
 
-The server is the same for one team or many; only the environment differs. Start from
-`deploy/.env.example` and `deploy/docker-compose.yml` (§16).
+The server is the same for one team or many; only the environment differs. Two ready layouts:
+`docker/compose.yaml` at the repo root (amd64 images from GHCR, the app and API on one origin;
+`DOCKER.md`), or `deploy/docker-compose.yml` here (a VPS with Caddy, §16).
 
 ### 18.1 Environment
 

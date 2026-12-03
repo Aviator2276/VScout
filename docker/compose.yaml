@@ -1,0 +1,76 @@
+# VScout on one amd64 host: the PWA (nginx, also proxying /api and /mqtt), the API, the EMQX
+# broker and daily backups. TLS is terminated in front of `web` (Traefik, a Cloudflare Tunnel,
+# or any reverse proxy); see DOCKER.md and backend/REQUIREMENTS.md §18.
+#   cp docker/.env.example docker/.env   (fill it in; never commit it)
+#   docker compose -f docker/compose.yaml up -d
+# Images come from the registry (VSCOUT_REGISTRY, VSCOUT_TAG); add --build to build them here.
+name: vscout
+
+x-api-image: &api-image
+  image: ${VSCOUT_REGISTRY:-ghcr.io/aviator2276}/vscout-api:${VSCOUT_TAG:-latest}
+  platform: linux/amd64
+
+services:
+  web:
+    image: ${VSCOUT_REGISTRY:-ghcr.io/aviator2276}/vscout-web:${VSCOUT_TAG:-latest}
+    platform: linux/amd64
+    build:
+      context: ../app
+      args:
+        GIT_SHA: ${GIT_SHA:-dev}
+    restart: unless-stopped
+    environment:
+      API_UPSTREAM: api:8080
+      MQTT_UPSTREAM: emqx:8083
+    ports:
+      - "${VSCOUT_HTTP_PORT:-8080}:80"
+    depends_on:
+      - api
+
+  api:
+    <<: *api-image
+    build: ../backend
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATA_DIR: /data
+      MQTT_URL: mqtt://emqx:1883
+    volumes:
+      - ${VSCOUT_DATA_DIR:-./data}:/data
+    stop_grace_period: 15s
+    depends_on:
+      - emqx
+
+  emqx:
+    # 5.8.x is the last Apache-2.0 line (5.9+ is BSL, free for single-node use)
+    image: emqx/emqx:5.8.6
+    platform: linux/amd64
+    restart: unless-stopped
+    environment:
+      EMQX_NODE__NAME: emqx@127.0.0.1
+      EMQX_DASHBOARD__DEFAULT_PASSWORD: ${EMQX_DASHBOARD_PASSWORD:?set EMQX_DASHBOARD_PASSWORD in .env}
+    volumes:
+      - ../backend/deploy/emqx/base.hocon:/opt/emqx/etc/base.hocon:ro
+      # a named volume: EMQX runs as uid 1000 and only keeps retained messages here
+      - emqx-data:/opt/emqx/data
+
+  backup:
+    <<: *api-image
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATA_DIR: /data
+      BACKUP_KEEP: "14"
+    # the image's check probes the API's HTTP port, which this container doesn't serve
+    healthcheck:
+      disable: true
+    volumes:
+      - ${VSCOUT_DATA_DIR:-./data}:/data
+      - ${VSCOUT_BACKUP_DIR:-./backups}:/backups
+    # once a day; copy the backups folder off this machine too
+    command: ["/bin/sh", "-c", "while true; do node --disable-warning=ExperimentalWarning dist/cli/backup.js /backups; sleep 86400; done"]
+    depends_on:
+      - api
+
+volumes:
+  emqx-data:

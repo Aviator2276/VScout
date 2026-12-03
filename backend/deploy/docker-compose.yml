@@ -58,12 +58,14 @@ services:
     environment:
       DATA_DIR: /data
       BACKUP_KEEP: "14"
+    # the image's check probes the API's HTTP port, which this container doesn't serve
+    healthcheck:
+      disable: true
     volumes:
       - api-data:/data
       - ${BACKUP_DIR:-./backups}:/backups
-    entrypoint: ["/bin/sh", "-c"]
     # once a day; copy /backups off the server too (rclone, restic, provider snapshots)
-    command: ["while true; do node --disable-warning=ExperimentalWarning dist/cli/backup.js /backups; sleep 86400; done"]
+    command: ["/bin/sh", "-c", "while true; do node --disable-warning=ExperimentalWarning dist/cli/backup.js /backups; sleep 86400; done"]
     depends_on:
       - api
 

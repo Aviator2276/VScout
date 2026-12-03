@@ -1,0 +1,40 @@
+# Same-origin API and MQTT for the vscout-web image (rendered by the nginx image's envsubst at
+# start; only the variables below are substituted). The app's production build already talks to
+# /api/v1 and wss://<host>/mqtt on its own origin, so team subdomains need no extra CORS.
+#
+#   API_UPSTREAM     host:port of the API container (default api:8080)
+#   MQTT_UPSTREAM    host:port of the broker's WebSocket listener (default emqx:8083)
+#   NGINX_RESOLVER   DNS server for those names (default 127.0.0.11, Docker's embedded DNS)
+#
+# Upstreams are variables so nginx starts even when the broker isn't running (the app then
+# syncs over HTTP); names are resolved per request and re-checked every 30 s.
+resolver ${NGINX_RESOLVER} valid=30s ipv6=off;
+
+location /api/ {
+  set $vscout_api http://${API_UPSTREAM};
+  proxy_pass $vscout_api;
+  proxy_http_version 1.1;
+  proxy_set_header Connection "";
+  proxy_set_header Host $host;
+  # the API reads the team from team<number>.<domain> (TRUST_PROXY must count this hop)
+  proxy_set_header X-Forwarded-Host $host;
+  proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+  proxy_set_header X-Forwarded-Proto $vscout_proto;
+  # SSE (/api/v1/sync/stream) and long requests: no buffering, long reads
+  proxy_buffering off;
+  proxy_request_buffering off;
+  proxy_read_timeout 1h;
+  client_max_body_size 25m;
+}
+
+location = /mqtt {
+  set $vscout_mqtt http://${MQTT_UPSTREAM};
+  proxy_pass $vscout_mqtt;
+  proxy_http_version 1.1;
+  proxy_set_header Upgrade $http_upgrade;
+  proxy_set_header Connection "upgrade";
+  proxy_set_header Host $host;
+  proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+  proxy_read_timeout 24h;
+  proxy_send_timeout 24h;
+}

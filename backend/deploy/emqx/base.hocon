@@ -25,7 +25,8 @@ authentication = [
     from = password
     use_jwks = true
     endpoint = "http://api:8080/api/v1/.well-known/jwks.json"
-    refresh_interval = 300s
+    ## seconds (an integer: "300s" fails validation in EMQX 5.8)
+    refresh_interval = 300
     ## quoted, so HOCON doesn't treat them as substitutions; EMQX fills them per connection
     verify_claims {
       sub = "${username}"
