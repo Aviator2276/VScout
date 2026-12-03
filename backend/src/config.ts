@@ -126,6 +126,11 @@ const envSchema = z.object({
   PUBLIC_TEAM_LIST: bool(true),
   /** days a team marked for deletion stays exportable before its files are deleted (MT-14) */
   TEAM_DELETE_GRACE_DAYS: z.coerce.number().int().min(0).default(30),
+  /**
+   * Close a team's runtime after this many idle minutes (0 = never). Teams with a live event or
+   * an open change stream stay open. Worth turning on once a server hosts many teams.
+   */
+  TEAM_IDLE_CLOSE_MINUTES: z.coerce.number().int().min(0).default(0),
 
   BOOTSTRAP_ADMIN_USERNAME: z.string().optional(),
   BOOTSTRAP_ADMIN_PASSWORD: z.string().optional(),

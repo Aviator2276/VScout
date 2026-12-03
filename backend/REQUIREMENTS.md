@@ -1326,6 +1326,7 @@ The server is the same for one team or many; only the environment differs. Two r
 | `PLATFORM_ADMIN_USERNAME` / `_PASSWORD` | `ops` / 12+ chars | The server admin. Changing the password in the environment replaces it on the next start. |
 | `PUBLIC_TEAM_LIST` | `true` | `false` hides `GET /teams`; people then need a team subdomain or link. |
 | `TEAM_DELETE_GRACE_DAYS` | `30` | Export window before a deleted team's files go. |
+| `TEAM_IDLE_CLOSE_MINUTES` | `0` | Close a team's runtime after this many idle minutes; `0` keeps every team open. Never closes the default team, a team with a live event or open change streams. A closed team reopens on its next request. |
 | `PWA_ORIGIN` | `https://*.vscout.app,https://vscout.app` | `*` matches one host label (team subdomains). Push links use the first entry, with `*` → `team<n>`. |
 | `TRUST_PROXY` | `1` | Hops to trust. Also enables `X-Forwarded-Host` for team-from-host routing. |
 

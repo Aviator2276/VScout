@@ -317,3 +317,35 @@ describe("MT-E server admin", () => {
     expect((await call("DELETE", "/platform/teams/2276", { token: p, key: null })).body.code).toBe("default_team")
   })
 })
+
+describe("MT-F closing idle teams", () => {
+  it("never closes teams kept in memory", async () => {
+    env.clock.advance(60 * 60_000)
+    expect(await env.registry.closeIdle(30 * 60_000)).toEqual([])
+  })
+
+  it("closes an idle team (never the default or one with a live event); it reopens with its data", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "vscout-mt-"))
+    await env.close()
+    env = await start({ DATA_DIR: dir, TEAMS: [{ number: 2276, name: "Robo Rams" }, { number: 1234, name: "Team 1234" }, { number: 5678, name: "Team 5678" }] })
+    try {
+      const a = await member(1234, "casey")
+      ;(await env.registry.open(5678)).s.importer.track(EK, true)
+      env.clock.advance(31 * 60_000)
+      const first = await env.registry.open(1234)
+      expect(await env.registry.closeIdle(30 * 60_000)).toEqual([])
+      env.clock.advance(31 * 60_000)
+      expect(await env.registry.closeIdle(30 * 60_000)).toEqual([1234])
+      // the next request reopens it, and the account is still there
+      expect(a.userId).toBeTruthy()
+      const again = await call("POST", "/auth/login", { team: 1234, key: null, body: { username: "casey", password: "pw-casey-123", deviceId: "d-casey", deviceName: "t" } })
+      expect(again.status).toBe(200)
+      expect((await call("GET", "/me", { token: again.body.accessToken })).status).toBe(200)
+      expect(await env.registry.open(1234)).not.toBe(first)
+    } finally {
+      await env.close()
+      env = await start()
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})

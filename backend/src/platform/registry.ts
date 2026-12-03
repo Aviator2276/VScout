@@ -64,6 +64,8 @@ export function openPlatformDb(config: Config): Db {
 
 export class TeamRegistry {
   private runtimes = new Map<number, Promise<TeamRuntime>>()
+  /** when each open team last served a request (closeIdle) */
+  private lastUsed = new Map<number, number>()
   private link: MqttLink | null = null
   private jobsStarted = false
   readonly clock: Clock
@@ -173,6 +175,7 @@ export class TeamRegistry {
 
   /** The team's services and app, opened on first use. */
   open(number: number): Promise<TeamRuntime> {
+    this.lastUsed.set(number, this.clock.now())
     let r = this.runtimes.get(number)
     if (!r) {
       r = this.build(number)
@@ -221,10 +224,33 @@ export class TeamRegistry {
     for (const r of await this.opened()) r.s.scheduler.start()
   }
 
+  /**
+   * Closes teams nobody has used for `idleMs` (TEAM_IDLE_CLOSE_MINUTES), so a server with many
+   * teams keeps only the busy ones open. Never the default team, a team with a live event (its
+   * match reminders and imports run from its scheduler) or a team with open SSE streams. A closed
+   * team reopens on its next request, and its jobs catch up on that first tick. Returns the
+   * numbers closed.
+   */
+  async closeIdle(idleMs: number): Promise<number[]> {
+    // an in-memory database would lose its data
+    if (this.config.DATA_DIR === ":memory:" || idleMs <= 0) return []
+    const cutoff = this.clock.now() - idleMs
+    const closed: number[] = []
+    for (const number of [...this.runtimes.keys()]) {
+      if (number === this.defaultTeam || (this.lastUsed.get(number) ?? 0) > cutoff) continue
+      const rt = await this.runtimes.get(number)?.catch(() => null)
+      if (rt && (rt.s.importer.liveEvents().length > 0 || rt.s.sse.size > 0)) continue
+      await this.close(number)
+      closed.push(number)
+    }
+    return closed
+  }
+
   async close(number: number) {
     const r = this.runtimes.get(number)
     if (!r) return
     this.runtimes.delete(number)
+    this.lastUsed.delete(number)
     const rt = await r.catch(() => null)
     if (!rt) return
     rt.s.publisher.stop()

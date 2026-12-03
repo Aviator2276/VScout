@@ -68,7 +68,8 @@ async function main() {
   let mqttConn: MqttConnection | null = null
   if (config.MQTT_URL) {
     const clientId = `vscout-api-${config.MQTT_INSTANCE_ID}`
-    const rpcs = new Map<number, RpcServer>()
+    // keyed by the runtime too: a team closed while idle reopens as a new runtime
+    const rpcs = new Map<number, { rt: unknown; rpc: RpcServer }>()
     mqttConn = new MqttConnection({
       url: config.MQTT_URL,
       clientId,
@@ -81,13 +82,13 @@ async function main() {
         const team = n === undefined ? registry.defaultTeam : Number(n)
         const row = registry.get(team)
         if (!row || row.status !== "active") return null
-        let rpc = rpcs.get(team)
-        if (!rpc) {
-          const rt = await registry.open(team)
-          rpc = new RpcServer(rt.s.guard, (o) => rt.app.inject(o), rt.ctx.rpcSecret, Date.now, rt.s.topicRoot)
-          rpcs.set(team, rpc)
+        const rt = await registry.open(team)
+        let entry = rpcs.get(team)
+        if (!entry || entry.rt !== rt) {
+          entry = { rt, rpc: new RpcServer(rt.s.guard, (o) => rt.app.inject(o), rt.ctx.rpcSecret, Date.now, rt.s.topicRoot) }
+          rpcs.set(team, entry)
         }
-        return rpc
+        return entry.rpc
       },
       onConnect: () => void registry.opened().then((rs) => rs.forEach((r) => r.s.publisher.publishStatus())),
       log: (m, e) => log.info({ err: e }, m),
@@ -106,6 +107,17 @@ async function main() {
   }, 60 * 60_000)
   purge.unref()
 
+  // a server with many teams: close the ones nobody uses (TEAM_IDLE_CLOSE_MINUTES)
+  const idleMs = config.TEAM_IDLE_CLOSE_MINUTES * 60_000
+  const idle = setInterval(() => {
+    void registry.closeIdle(idleMs).then(
+      (closed) => closed.length && log.info(`closed idle teams: ${closed.join(", ")}`),
+      (e: unknown) => log.error({ err: e }, "closing idle teams failed")
+    )
+  }, Math.max(60_000, Math.min(idleMs, 5 * 60_000)))
+  idle.unref()
+  if (!idleMs) clearInterval(idle)
+
   let stopping = false
   const shutdown = async (signal: string, code = 0) => {
     if (stopping) return
@@ -118,6 +130,7 @@ async function main() {
     }, 10_000).unref()
     try {
       clearInterval(purge)
+      clearInterval(idle)
       server.close()
       await mqttConn?.stop().catch(() => {})
       await registry.closeAll()
