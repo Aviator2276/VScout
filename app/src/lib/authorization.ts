@@ -88,10 +88,11 @@ export const ROLE_PERMISSIONS: Record<Role, ReadonlyArray<Permission>> = {
 }
 
 type Who = Pick<Session, "userId" | "role">
-type Owned = { authorId: string }
+type Owned = { authorId: string; sourceTeam?: number | undefined }
 
+/** another team's shared copy is read-only here (features/sharing.md SH-5) */
 const isOwnerOrAdmin = (s: Who, r: Owned) =>
-  s.role === "admin" || r.authorId === s.userId
+  r.sourceTeam === undefined && (s.role === "admin" || r.authorId === s.userId)
 /** private notes are the author's only, admins included (ADR-040, LQ-2) */
 const canReadComment = (
   s: Who,

@@ -16,6 +16,8 @@ export const CAPABILITY_KEYS = [
   "changeStream",
   /** several teams on one server: GET /teams, the X-VScout-Team header (features/multi-team.md) */
   "multiTeam",
+  /** sharing between teams at an event (features/sharing.md) */
+  "sharing",
 ] as const
 export type CapabilityKey = (typeof CAPABILITY_KEYS)[number]
 

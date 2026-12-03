@@ -13,6 +13,7 @@ import {
   LayoutGrid,
   MessageSquareText,
   Palette,
+  Share2,
   ShieldCheck,
   Trash2,
   TriangleAlert,
@@ -123,6 +124,14 @@ function Settings() {
             leading={<List.Icon icon={UsersRound} tone="green" />}
             {...(canSwitch ? { onSelect: () => setSwitching(true) } : {})}
           />
+          {capabilities.sharing && !guest ? (
+            <List.Row
+              title="Sharing"
+              detail={prefs.showSharedData ? "On" : "Off"}
+              leading={<List.Icon icon={Share2} tone="blue" />}
+              href="/settings/sharing"
+            />
+          ) : null}
         </List.Section>
       ) : null}
       {canSwitch && teamList && currentTeam !== null ? (

@@ -280,6 +280,7 @@ describe("applyEnvelope: local edits", () => {
       rev: 2,
       theme: "dark",
       celebrate: false,
+      showSharedData: false,
       syncState: "pending",
     })
     expect(await db.conflicts.count()).toBe(0)

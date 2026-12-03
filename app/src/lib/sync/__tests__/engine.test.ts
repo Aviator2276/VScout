@@ -363,6 +363,7 @@ describe("sync engine: response handling", () => {
         matchResults: true,
       },
       celebrate: false,
+      showSharedData: false,
       appBackground: "none",
       dismissedTips: [],
       syncState: "pending",
@@ -391,6 +392,7 @@ describe("sync engine: response handling", () => {
       rev: 3,
       theme: "light",
       celebrate: false,
+      showSharedData: false,
       syncState: "synced",
     })
     expect(await db.conflicts.count()).toBe(0)
@@ -428,6 +430,7 @@ describe("sync engine: response handling", () => {
         matchResults: true,
       },
       celebrate: false,
+      showSharedData: false,
       appBackground: "none",
       dismissedTips: [],
       syncState: "pending",
@@ -455,6 +458,7 @@ describe("sync engine: response handling", () => {
     expect(await db.userSettings.get(MOCK_USER_ID)).toMatchObject({
       rev: 3,
       celebrate: false,
+      showSharedData: false,
       syncState: "synced",
     })
     expect(await db.conflicts.count()).toBe(0)

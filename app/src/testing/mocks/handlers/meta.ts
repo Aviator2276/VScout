@@ -19,6 +19,7 @@ export const metaHandlers = [
             ? { changeStream: true, demoSeed: true }
             : {}),
           ...(mockBackend.teams.length > 0 ? { multiTeam: true } : {}),
+          ...(mockBackend.teams.length > 1 ? { sharing: true } : {}),
         },
       })
     )

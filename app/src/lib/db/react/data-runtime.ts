@@ -1,5 +1,6 @@
 // What the data-state hooks need from the running app: the db, the sync status mirror and whether
 // the engine can sync right now. Provided once by the app shell (src/app), mocked in tests.
+import type { SharingActions } from "@/lib/sync/sharing-actions"
 import type { Tag } from "@/lib/tags/tags"
 import type { NetworkTelemetry } from "@/lib/network/network-telemetry"
 import { createContext, use, useSyncExternalStore } from "react"
@@ -108,6 +109,8 @@ export interface DataRuntime {
   /** match videos on this device (HTTP list, OPFS bytes) */
   videos?: VideoManager
   admin?: AdminActions
+  /** features/sharing.md */
+  sharing?: SharingActions
 }
 
 export const DataRuntimeContext = createContext<DataRuntime | null>(null)
@@ -148,6 +151,13 @@ export function useVideoManager(): VideoManager {
   if (!videos)
     throw new Error("useVideoManager: this runtime has no video manager")
   return videos
+}
+
+export function useSharingActions(): SharingActions {
+  const { sharing } = useDataRuntime()
+  if (!sharing)
+    throw new Error("useSharingActions: this runtime has no sharing actions")
+  return sharing
 }
 
 export function useAdminActions(): AdminActions {

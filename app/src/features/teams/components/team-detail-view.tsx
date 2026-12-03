@@ -6,7 +6,12 @@ import type { ReactNode } from "react"
 import { Segmented } from "@/components/controls/segmented"
 import { DataView } from "@/components/data-view/data-view"
 import { SkeletonRows } from "@/components/data-view/skeleton-rows"
-import { CalendarDays, MessageSquare, Trash2 } from "@/components/icons/icon"
+import {
+  CalendarDays,
+  EyeOff,
+  MessageSquare,
+  Trash2,
+} from "@/components/icons/icon"
 import { ListLinkContext } from "@/components/list/list"
 import { NoteList } from "@/components/notes/note-list"
 import type { NoteItem } from "@/components/notes/note-list"
@@ -379,6 +384,7 @@ export function TeamNotes({
   canWritePrivate,
   composer,
   onDelete,
+  onHide,
 }: {
   state: DataState<ReadonlyArray<NoteItem>>
   filter: NotesFilter
@@ -388,6 +394,8 @@ export function TeamNotes({
   composer?: ReactNode
   /** delete one of my notes */
   onDelete?: (id: string) => void
+  /** hide another team's note for everyone here (features/sharing.md SH-7) */
+  onHide?: (id: string) => void
 }) {
   const filtered: DataState<ReadonlyArray<NoteItem>> =
     state.status === "success"
@@ -427,10 +435,10 @@ export function TeamNotes({
           {(notes: ReadonlyArray<NoteItem>) => (
             <NoteList
               notes={notes}
-              {...(onDelete
+              {...(onDelete || onHide
                 ? {
                     actions: (n: NoteItem) =>
-                      n.mine ? (
+                      n.mine && onDelete ? (
                         <button
                           type="button"
                           aria-label="Delete note"
@@ -438,6 +446,15 @@ export function TeamNotes({
                           className="inline-flex size-11 items-center justify-center rounded-full text-destructive"
                         >
                           <Trash2 aria-hidden size={16} />
+                        </button>
+                      ) : n.shared && onHide ? (
+                        <button
+                          type="button"
+                          aria-label="Hide note"
+                          onClick={() => onHide(n.id)}
+                          className="inline-flex size-11 items-center justify-center rounded-full text-muted-foreground"
+                        >
+                          <EyeOff aria-hidden size={16} />
                         </button>
                       ) : null,
                   }

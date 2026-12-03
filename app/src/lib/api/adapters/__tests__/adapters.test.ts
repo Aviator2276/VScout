@@ -181,6 +181,7 @@ describe("meta, session and problems", () => {
       demoSeed: false,
       changeStream: false,
       multiTeam: false,
+      sharing: false,
     })
   })
 

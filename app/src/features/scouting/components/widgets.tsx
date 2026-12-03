@@ -1,5 +1,6 @@
 // Home widgets owned by scouting (features/home.md H5): Needs Scouting, Resume Drafts, My Coverage,
 // Coverage Overview.
+import { ownOnly } from "@/lib/sharing/shared-data"
 import { use } from "react"
 import { DataView } from "@/components/data-view/data-view"
 import { WidgetCard } from "@/components/grid/widget-card"
@@ -138,10 +139,12 @@ function useCoverageCounts(eventKey: string): DataState<Counts> {
     deps: [eventKey, me],
     share: (c) => `${c.mine}:${c.matches.length}`,
     query: async () => {
-      const [entries, matches] = await Promise.all([
+      const [all, matches] = await Promise.all([
         db.scoutEntries.where("eventKey").equals(eventKey).toArray(),
         db.matches.where("eventKey").equals(eventKey).toArray(),
       ])
+      // our own coverage; shared copies don't count
+      const entries = ownOnly(all)
       const played = matches
         .filter((m) => m.status === "played")
         .sort((a, b) => (b.scheduledTime ?? 0) - (a.scheduledTime ?? 0))

@@ -42,6 +42,7 @@ import { Route as AuthedEventTabsSettingsHomeLayoutRouteImport } from './routes/
 import { Route as AuthedEventTabsSettingsNotificationsRouteImport } from './routes/_authed/_event/_tabs/settings/notifications'
 import { Route as AuthedEventTabsSettingsRecentlyDeletedRouteImport } from './routes/_authed/_event/_tabs/settings/recently-deleted'
 import { Route as AuthedEventTabsSettingsScoutingRouteImport } from './routes/_authed/_event/_tabs/settings/scouting'
+import { Route as AuthedEventTabsSettingsSharingRouteImport } from './routes/_authed/_event/_tabs/settings/sharing'
 import { Route as AuthedEventTabsSettingsStorageRouteImport } from './routes/_authed/_event/_tabs/settings/storage'
 import { Route as AuthedEventTabsTeamsIndexRouteImport } from './routes/_authed/_event/_tabs/teams/index'
 import { Route as AuthedEventTabsTeamsTeamNumberRouteImport } from './routes/_authed/_event/_tabs/teams/$teamNumber'
@@ -259,6 +260,12 @@ const AuthedEventTabsSettingsScoutingRoute =
     path: '/settings/scouting',
     getParentRoute: () => AuthedEventTabsRoute,
   } as any)
+const AuthedEventTabsSettingsSharingRoute =
+  AuthedEventTabsSettingsSharingRouteImport.update({
+    id: '/settings/sharing',
+    path: '/settings/sharing',
+    getParentRoute: () => AuthedEventTabsRoute,
+  } as any)
 const AuthedEventTabsSettingsStorageRoute =
   AuthedEventTabsSettingsStorageRouteImport.update({
     id: '/settings/storage',
@@ -467,6 +474,7 @@ export interface FileRoutesByFullPath {
   '/settings/notifications': typeof AuthedEventTabsSettingsNotificationsRoute
   '/settings/recently-deleted': typeof AuthedEventTabsSettingsRecentlyDeletedRoute
   '/settings/scouting': typeof AuthedEventTabsSettingsScoutingRoute
+  '/settings/sharing': typeof AuthedEventTabsSettingsSharingRoute
   '/settings/storage': typeof AuthedEventTabsSettingsStorageRoute
   '/teams/$teamNumber': typeof AuthedEventTabsTeamsTeamNumberRoute
   '/teams/pit-map': typeof AuthedEventTabsTeamsPitMapRoute
@@ -528,6 +536,7 @@ export interface FileRoutesByTo {
   '/settings/notifications': typeof AuthedEventTabsSettingsNotificationsRoute
   '/settings/recently-deleted': typeof AuthedEventTabsSettingsRecentlyDeletedRoute
   '/settings/scouting': typeof AuthedEventTabsSettingsScoutingRoute
+  '/settings/sharing': typeof AuthedEventTabsSettingsSharingRoute
   '/settings/storage': typeof AuthedEventTabsSettingsStorageRoute
   '/teams/$teamNumber': typeof AuthedEventTabsTeamsTeamNumberRoute
   '/teams/pit-map': typeof AuthedEventTabsTeamsPitMapRoute
@@ -594,6 +603,7 @@ export interface FileRoutesById {
   '/_authed/_event/_tabs/settings/notifications': typeof AuthedEventTabsSettingsNotificationsRoute
   '/_authed/_event/_tabs/settings/recently-deleted': typeof AuthedEventTabsSettingsRecentlyDeletedRoute
   '/_authed/_event/_tabs/settings/scouting': typeof AuthedEventTabsSettingsScoutingRoute
+  '/_authed/_event/_tabs/settings/sharing': typeof AuthedEventTabsSettingsSharingRoute
   '/_authed/_event/_tabs/settings/storage': typeof AuthedEventTabsSettingsStorageRoute
   '/_authed/_event/_tabs/teams/$teamNumber': typeof AuthedEventTabsTeamsTeamNumberRoute
   '/_authed/_event/_tabs/teams/pit-map': typeof AuthedEventTabsTeamsPitMapRoute
@@ -658,6 +668,7 @@ export interface FileRouteTypes {
     | '/settings/notifications'
     | '/settings/recently-deleted'
     | '/settings/scouting'
+    | '/settings/sharing'
     | '/settings/storage'
     | '/teams/$teamNumber'
     | '/teams/pit-map'
@@ -719,6 +730,7 @@ export interface FileRouteTypes {
     | '/settings/notifications'
     | '/settings/recently-deleted'
     | '/settings/scouting'
+    | '/settings/sharing'
     | '/settings/storage'
     | '/teams/$teamNumber'
     | '/teams/pit-map'
@@ -784,6 +796,7 @@ export interface FileRouteTypes {
     | '/_authed/_event/_tabs/settings/notifications'
     | '/_authed/_event/_tabs/settings/recently-deleted'
     | '/_authed/_event/_tabs/settings/scouting'
+    | '/_authed/_event/_tabs/settings/sharing'
     | '/_authed/_event/_tabs/settings/storage'
     | '/_authed/_event/_tabs/teams/$teamNumber'
     | '/_authed/_event/_tabs/teams/pit-map'
@@ -1058,6 +1071,13 @@ declare module '@tanstack/react-router' {
       path: '/settings/scouting'
       fullPath: '/settings/scouting'
       preLoaderRoute: typeof AuthedEventTabsSettingsScoutingRouteImport
+      parentRoute: typeof AuthedEventTabsRoute
+    }
+    '/_authed/_event/_tabs/settings/sharing': {
+      id: '/_authed/_event/_tabs/settings/sharing'
+      path: '/settings/sharing'
+      fullPath: '/settings/sharing'
+      preLoaderRoute: typeof AuthedEventTabsSettingsSharingRouteImport
       parentRoute: typeof AuthedEventTabsRoute
     }
     '/_authed/_event/_tabs/settings/storage': {
@@ -1374,6 +1394,7 @@ interface AuthedEventTabsRouteChildren {
   AuthedEventTabsSettingsNotificationsRoute: typeof AuthedEventTabsSettingsNotificationsRoute
   AuthedEventTabsSettingsRecentlyDeletedRoute: typeof AuthedEventTabsSettingsRecentlyDeletedRoute
   AuthedEventTabsSettingsScoutingRoute: typeof AuthedEventTabsSettingsScoutingRoute
+  AuthedEventTabsSettingsSharingRoute: typeof AuthedEventTabsSettingsSharingRoute
   AuthedEventTabsSettingsStorageRoute: typeof AuthedEventTabsSettingsStorageRoute
   AuthedEventTabsTeamsTeamNumberRoute: typeof AuthedEventTabsTeamsTeamNumberRoute
   AuthedEventTabsTeamsPitMapRoute: typeof AuthedEventTabsTeamsPitMapRoute
@@ -1422,6 +1443,7 @@ const AuthedEventTabsRouteChildren: AuthedEventTabsRouteChildren = {
   AuthedEventTabsSettingsRecentlyDeletedRoute:
     AuthedEventTabsSettingsRecentlyDeletedRoute,
   AuthedEventTabsSettingsScoutingRoute: AuthedEventTabsSettingsScoutingRoute,
+  AuthedEventTabsSettingsSharingRoute: AuthedEventTabsSettingsSharingRoute,
   AuthedEventTabsSettingsStorageRoute: AuthedEventTabsSettingsStorageRoute,
   AuthedEventTabsTeamsTeamNumberRoute: AuthedEventTabsTeamsTeamNumberRoute,
   AuthedEventTabsTeamsPitMapRoute: AuthedEventTabsTeamsPitMapRoute,

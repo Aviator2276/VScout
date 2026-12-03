@@ -37,7 +37,7 @@ export async function sharingRoutes(api: FastifyInstance, ctx: Ctx) {
   api.get<{ Querystring: { eventKey?: string } }>("/sharing", async (req) => {
     const { sharing } = await manager(req)
     const ek = parse(eventKeySchema, req.query.eventKey)
-    return { teams: await sharing.teams(ek), shares: sharing.list(ek), hiddenTeams: hiddenTeams() }
+    return { team: sharing.team, teams: await sharing.teams(ek), shares: sharing.list(ek), hiddenTeams: hiddenTeams() }
   })
 
   api.post("/sharing", async (req, reply) => {

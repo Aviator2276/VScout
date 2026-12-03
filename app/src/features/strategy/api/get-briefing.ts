@@ -1,5 +1,6 @@
 // Pre-match strategy (scout-tab.md C): which match to brief (ours next, or any), and for one match
 // every robot with its scouting, opponents first then partners.
+import { entryKey, loadSharedPrefs, oursWins } from "@/lib/sharing/shared-data"
 import { useDataRuntime } from "@/lib/db/react/data-runtime"
 import {
   useCollectionState,
@@ -64,7 +65,7 @@ export function useBriefing(
           a: "blue" as const,
         })),
       ]
-      const [teams, ranks, entries] = await Promise.all([
+      const [teams, ranks, allEntries, shared] = await Promise.all([
         db.teams.bulkGet(all.map((x) => x.t)),
         db.eventTeams
           .where("[eventKey+teamNumber]")
@@ -74,7 +75,9 @@ export function useBriefing(
           .where("[eventKey+teamNumber]")
           .anyOf(all.map((x) => [eventKey, x.t]))
           .toArray(),
+        loadSharedPrefs(db),
       ])
+      const entries = oursWins(allEntries, shared, entryKey)
       const rank = new Map(ranks.map((r) => [r.teamNumber, r.rank]))
       const list = all.map(({ t, a }, i): BriefingTeam => ({
         teamNumber: t,

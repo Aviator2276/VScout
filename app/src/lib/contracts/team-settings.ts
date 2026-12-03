@@ -27,6 +27,8 @@ export const wireTeamSettings = z.looseObject({
     .array(z.lazy(() => wireTag))
     .optional()
     .catch(undefined),
+  /** teams whose shared data is hidden here (features/sharing.md SH-7) */
+  sharingHiddenTeams: z.array(teamNumber).optional().catch(undefined),
 })
 export type WireTeamSettings = z.infer<typeof wireTeamSettings>
 

@@ -1,4 +1,10 @@
 // Matches reads (matches.md "Data"). Components get DataState from here and never touch Dexie.
+import {
+  entryKey,
+  loadSharedPrefs,
+  oursWins,
+  ownOnly,
+} from "@/lib/sharing/shared-data"
 import { useDataRuntime } from "@/lib/db/react/data-runtime"
 import {
   useCollectionState,
@@ -51,8 +57,9 @@ export function useMatchCoverage(
         .where("eventKey")
         .equals(eventKey)
         .toArray()
+      // our own coverage; shared copies don't count
       return coverageByMatch(
-        entries.map((e) => ({
+        ownOnly(entries).map((e) => ({
           matchKey: e.matchKey,
           station: e.station,
         }))
@@ -149,11 +156,15 @@ export function useMatchEntries(
 ): ReadonlyArray<ScoutEntryRecord> {
   const { db } = useDataRuntime()
   return useLiveOr(
-    () =>
-      db.scoutEntries
-        .where("[eventKey+matchKey]")
-        .equals([eventKey, matchKey])
-        .toArray(),
+    async () =>
+      oursWins(
+        await db.scoutEntries
+          .where("[eventKey+matchKey]")
+          .equals([eventKey, matchKey])
+          .toArray(),
+        await loadSharedPrefs(db),
+        entryKey
+      ),
     [db, eventKey, matchKey],
     []
   )

@@ -106,6 +106,8 @@ export const mockBackend = {
    * capabilities.multiTeam and no GET /teams. The dev mock sets it from MOCK_API_TEAMS.
    */
   teams: [] as Array<{ number: number; name: string }>,
+  /** shares between teams (features/sharing.md); the mock is always the first team */
+  shares: [] as Array<Record<string, unknown>>,
   /** guest codes in use by other events (409 guest_code_taken) */
   takenGuestCodes: new Set<string>(),
   idempotency: new Map<string, StoredResponse>(),
@@ -130,6 +132,7 @@ export const mockBackend = {
     this.userId = MOCK_USER_ID
     this.perDeviceSessions = false
     this.teams = []
+    this.shares = []
     this.realClock = false
     this.lastNow = 0
     this.sessions = new Map()

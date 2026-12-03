@@ -10,6 +10,11 @@ import {
 import { useCollectionState } from "@/lib/db/react/data-state-hooks"
 import type { CommentRecord } from "@/lib/db/types"
 import { can } from "@/lib/authorization"
+import {
+  loadSharedPrefs,
+  sharedLabel,
+  visibleShared,
+} from "@/lib/sharing/shared-data"
 import { createRecord, deleteRecord } from "@/lib/sync/mutate"
 
 export interface NoteView {
@@ -20,6 +25,8 @@ export interface NoteView {
   createdAt: number
   private: boolean
   mine: boolean
+  /** another team's read-only copy (features/sharing.md) */
+  shared: boolean
   matchKey: string | null
   teamNumber: number
   syncState: CommentRecord["syncState"]
@@ -56,7 +63,10 @@ export function useNotes(
               .where("[eventKey+matchKey]")
               .equals([target.eventKey, target.matchKey])
               .toArray()
-      const visible = rows.filter((c) => can(viewer, "comment:read", c))
+      const visible = visibleShared(
+        rows.filter((c) => can(viewer, "comment:read", c)),
+        await loadSharedPrefs(db)
+      )
       const users = await db.users.bulkGet([
         ...new Set(visible.map((c) => c.authorId)),
       ])
@@ -68,13 +78,16 @@ export function useNotes(
           id: c.id,
           body: c.body,
           authorId: c.authorId,
+          // another team's note: "Team 1678 · Mentor", never a name (SH-9)
           authorName:
-            c.authorId === userId
+            sharedLabel(c) ??
+            (c.authorId === userId
               ? "You"
-              : (names.get(c.authorId) ?? "Someone"),
+              : (names.get(c.authorId) ?? "Someone")),
           createdAt: c.createdAt,
           private: c.visibility === "private",
           mine: c.authorId === userId,
+          shared: c.sourceTeam !== undefined,
           matchKey: c.matchKey ?? null,
           teamNumber: c.teamNumber,
           syncState: c.syncState,

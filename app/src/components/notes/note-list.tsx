@@ -17,6 +17,8 @@ export interface NoteItem {
   context?: string | undefined
   /** mine: the author's own (Delete is offered) */
   mine?: boolean
+  /** another team's note (features/sharing.md): read-only, may be hidden */
+  shared?: boolean
 }
 
 const when = new Intl.DateTimeFormat(undefined, {

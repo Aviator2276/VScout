@@ -6,6 +6,12 @@ import { DEFAULT_RECOMMENDER } from "@/lib/contracts/event-settings"
 import { useDataRuntime } from "@/lib/db/react/data-runtime"
 import { useLiveOr } from "@/lib/db/react/data-state-hooks"
 import { computeEventTeamMetrics } from "@/lib/metrics/event-team-metrics"
+import {
+  entryKey,
+  loadSharedPrefs,
+  oursWins,
+  teamKey,
+} from "@/lib/sharing/shared-data"
 import type {
   MetricWindow,
   TeamMetrics,
@@ -33,16 +39,29 @@ export function useEventTeamMetrics(
   const { db } = useDataRuntime()
   const computed = useLiveOr<Computed | null>(
     async () => {
-      const [eventTeams, matches, entries, pit, post, allianceRanks, settings] =
-        await Promise.all([
-          db.eventTeams.where("eventKey").equals(eventKey).toArray(),
-          db.matches.where("eventKey").equals(eventKey).toArray(),
-          db.scoutEntries.where("eventKey").equals(eventKey).toArray(),
-          db.pitScouting.where("eventKey").equals(eventKey).toArray(),
-          db.postScouting.where("eventKey").equals(eventKey).toArray(),
-          db.allianceRanks.where("eventKey").equals(eventKey).toArray(),
-          db.eventSettings.get(eventKey),
-        ])
+      const [
+        eventTeams,
+        matches,
+        allEntries,
+        allPit,
+        allPost,
+        allianceRanks,
+        settings,
+        shared,
+      ] = await Promise.all([
+        db.eventTeams.where("eventKey").equals(eventKey).toArray(),
+        db.matches.where("eventKey").equals(eventKey).toArray(),
+        db.scoutEntries.where("eventKey").equals(eventKey).toArray(),
+        db.pitScouting.where("eventKey").equals(eventKey).toArray(),
+        db.postScouting.where("eventKey").equals(eventKey).toArray(),
+        db.allianceRanks.where("eventKey").equals(eventKey).toArray(),
+        db.eventSettings.get(eventKey),
+        loadSharedPrefs(db),
+      ])
+      // other teams' data fills gaps; ours wins (features/sharing.md SH-6)
+      const entries = oursWins(allEntries, shared, entryKey)
+      const pit = oursWins(allPit, shared, teamKey)
+      const post = oursWins(allPost, shared, teamKey)
       const rec = settings?.recommender ?? DEFAULT_RECOMMENDER
       return {
         window,

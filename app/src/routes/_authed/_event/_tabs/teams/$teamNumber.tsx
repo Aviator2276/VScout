@@ -31,6 +31,8 @@ import { TEAM_VIEWS } from "@/features/teams/types/team-views"
 import type { TeamViewKey } from "@/features/teams/types/team-views"
 import { useEventTeamMetrics } from "@/hooks/use-event-team-metrics"
 import { useAddNote, useDeleteNote, useNotes } from "@/hooks/use-notes"
+import { useCanManageSharing } from "@/features/sharing/api/get-sharing"
+import { useSharingActions } from "@/lib/db/react/data-runtime"
 import { useWatchedTeams } from "@/hooks/use-prefs"
 import { can } from "@/lib/authorization"
 import type { TeamDetail } from "@/features/teams/api/get-teams"
@@ -298,10 +300,15 @@ function NotesView({
   eventKey: string
   teamNumber: number
   canWrite: boolean
-} & Omit<Parameters<typeof TeamNotes>[0], "state" | "composer" | "onDelete">) {
+} & Omit<
+  Parameters<typeof TeamNotes>[0],
+  "state" | "composer" | "onDelete" | "onHide"
+>) {
   const add = useAddNote(eventKey)
   const del = useDeleteNote()
   const toast = useToast()
+  const sharing = useSharingActions()
+  const canHide = useCanManageSharing()
   return (
     <TeamNotes
       state={useNotes({ eventKey, teamNumber })}
@@ -309,6 +316,19 @@ function NotesView({
       onDelete={(id) =>
         void del(id).then(() => toast.show({ title: "Note deleted" }))
       }
+      {...(canHide
+        ? {
+            onHide: (id: string) =>
+              void sharing.hideEntry("comment", id, true).then((r) =>
+                toast.show({
+                  title:
+                    r.kind === "ok"
+                      ? "Note hidden"
+                      : "Couldn’t hide. Try again.",
+                })
+              ),
+          }
+        : {})}
       composer={
         canWrite ? (
           <NoteComposer

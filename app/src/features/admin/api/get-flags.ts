@@ -1,4 +1,5 @@
 // Validation flags for Data Quality (AD4 tab 2), with "Mark reviewed" kept on this device.
+import { ownOnly } from "@/lib/sharing/shared-data"
 import { useCallback } from "react"
 import { activeGame } from "@/config/game"
 import { getKv, setKv } from "@/lib/db/kv"
@@ -31,7 +32,7 @@ export function useValidationFlags(eventKey: string): DataState<FlagsView> {
         activeGame.validations,
         activeGame.scoringKeys,
         matches.filter((m) => m.status === "played"),
-        entries.map((e) => ({
+        ownOnly(entries).map((e) => ({
           id: e.id,
           matchKey: e.matchKey,
           teamNumber: e.teamNumber,

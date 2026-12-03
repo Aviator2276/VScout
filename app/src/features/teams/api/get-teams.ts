@@ -1,5 +1,12 @@
 // Teams reads (teams.md "Data"). The list reads eventTeams + teams; metrics come from the shared
 // useEventTeamMetrics (hooks/), computed once per event and window (ADR-020).
+import {
+  entryKey,
+  loadSharedPrefs,
+  oursWins,
+  teamKey,
+  visibleShared,
+} from "@/lib/sharing/shared-data"
 import { useDataRuntime } from "@/lib/db/react/data-runtime"
 import {
   useCollectionState,
@@ -114,11 +121,15 @@ export function useTeamEntries(
 ): ReadonlyArray<ScoutEntryRecord> {
   const { db } = useDataRuntime()
   return useLiveOr(
-    () =>
-      db.scoutEntries
-        .where("[eventKey+teamNumber]")
-        .equals([eventKey, teamNumber])
-        .toArray(),
+    async () =>
+      oursWins(
+        await db.scoutEntries
+          .where("[eventKey+teamNumber]")
+          .equals([eventKey, teamNumber])
+          .toArray(),
+        await loadSharedPrefs(db),
+        entryKey
+      ),
     [db, eventKey, teamNumber],
     []
   )
@@ -140,16 +151,24 @@ export function useTeamPit(
     source: scope(eventKey, "pitScouting"),
     deps: [eventKey, teamNumber],
     query: async () => {
-      const entries = await db.pitScouting
-        .where("[eventKey+teamNumber]")
-        .equals([eventKey, teamNumber])
-        .toArray()
+      const shared = await loadSharedPrefs(db)
+      const entries = oursWins(
+        await db.pitScouting
+          .where("[eventKey+teamNumber]")
+          .equals([eventKey, teamNumber])
+          .toArray(),
+        shared,
+        teamKey
+      )
       const entry = entries.sort((a, b) => b.updatedAt - a.updatedAt)[0]
       if (!entry) return undefined
-      const photos = await db.mediaAssets
-        .where("[eventKey+teamNumber]")
-        .equals([eventKey, teamNumber])
-        .toArray()
+      const photos = visibleShared(
+        await db.mediaAssets
+          .where("[eventKey+teamNumber]")
+          .equals([eventKey, teamNumber])
+          .toArray(),
+        shared
+      )
       return { entry, photos }
     },
     explainMissing: async () => "not-scouted",
@@ -164,11 +183,12 @@ export function useTeamPhotos(
   const { db } = useDataRuntime()
   return useLiveOr(
     async () =>
-      (
+      visibleShared(
         await db.mediaAssets
           .where("[eventKey+teamNumber]")
           .equals([eventKey, teamNumber])
-          .toArray()
+          .toArray(),
+        await loadSharedPrefs(db)
       ).sort((a, b) => b.createdAt - a.createdAt),
     [db, eventKey, teamNumber],
     []
@@ -186,11 +206,12 @@ export function useTeamPost(
     source: scope(eventKey, "postScouting"),
     deps: [eventKey, teamNumber],
     query: async () =>
-      (
+      visibleShared(
         await db.postScouting
           .where("[eventKey+teamNumber]")
           .equals([eventKey, teamNumber])
-          .toArray()
+          .toArray(),
+        await loadSharedPrefs(db)
       ).sort((a, b) => b.createdAt - a.createdAt),
   })
 }

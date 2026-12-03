@@ -1,4 +1,5 @@
 // Export (AD7): read the event straight from Dexie at the moment of export.
+import { ownOnly } from "@/lib/sharing/shared-data"
 import { useCallback } from "react"
 import { activeGame } from "@/config/game"
 import { useDataRuntime } from "@/lib/db/react/data-runtime"
@@ -15,10 +16,10 @@ export function useExport(eventKey: string) {
       const users = new Map(
         (await db.users.toArray()).map((u) => [u.id, u.displayName])
       )
-      const entries = await db.scoutEntries
-        .where("eventKey")
-        .equals(eventKey)
-        .toArray()
+      // our team's data only; shared copies belong to their team
+      const entries = ownOnly(
+        await db.scoutEntries.where("eventKey").equals(eventKey).toArray()
+      )
       if (kind === "entries-csv") {
         const rows = entries
           .sort(
@@ -43,8 +44,11 @@ export function useExport(eventKey: string) {
           count: rows.length,
         }
       }
-      const byEvent = <T>(rows: Array<T & { eventKey?: string | null }>) =>
-        rows.filter((r) => r.eventKey === eventKey)
+      const byEvent = <
+        T extends { eventKey?: string | null; sourceTeam?: number | undefined },
+      >(
+        rows: Array<T>
+      ) => ownOnly(rows.filter((r) => r.eventKey === eventKey))
       const data = {
         eventKey,
         exportedAt: new Date().toISOString(),

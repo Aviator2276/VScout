@@ -2,6 +2,7 @@
 // API client, auth, sync engine, MQTT) from Phase 1's lib modules and owns the session lifecycle
 // that <SessionRuntime> starts and stops (routing-auth §7.2). Created lazily on first use, never at
 // module load: the shell prerender runs in Node (routing-auth §1).
+import { sharingActions } from "@/lib/sync/sharing-actions"
 import { decodeMeta } from "@/lib/api/adapters/meta-adapter"
 import { decodeTeams } from "@/lib/api/adapters/team-adapter"
 import type { TeamList } from "@/lib/api/adapters/team-adapter"
@@ -680,6 +681,7 @@ export function createAppRuntime(o: RuntimeOptions) {
         refreshPitMap({ api, db, now: clock.now }, eventKey),
     },
     videos,
+    sharing: sharingActions(liveDeps),
     admin: {
       saveGuestAccess: (eventKey, next) =>
         saveGuestAccess(liveDeps(), eventKey, next),

@@ -106,6 +106,8 @@ export type TeamSettingsRecord = ServerMeta & {
   teamNumber: number | null
   /** features/tags.md; absent on older servers and rows stored before tags */
   tags?: ReadonlyArray<Tag>
+  /** features/sharing.md SH-7 */
+  sharingHiddenTeams?: ReadonlyArray<number>
   syncState: SyncState
 }
 

@@ -71,6 +71,8 @@ export interface ShareView {
 
 /** What a team's routes see: the sharing of that one team. */
 export interface SharingPort {
+  /** this team's number */
+  readonly team: number
   teams(eventKey: string): Promise<Array<{ number: number; name: string }>>
   list(eventKey: string): ShareView[]
   offer(eventKey: string, toTeam: number, kinds: ShareKind[]): Promise<ShareView>
@@ -110,6 +112,7 @@ export class Sharing {
 
   port(team: number): SharingPort {
     return {
+      team,
       teams: (ek) => this.teams(team, ek),
       list: (ek) => this.list(team, ek),
       offer: (ek, to, kinds) => this.offer(team, ek, to, kinds),

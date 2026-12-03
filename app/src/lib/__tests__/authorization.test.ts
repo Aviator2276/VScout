@@ -87,6 +87,12 @@ describe("policies", () => {
     expect(can(guest, "picklist:update", { authorId: "g" })).toBe(false) // no role permission at all
   })
 
+  it("another team's shared copy is read-only, admins included (sharing SH-5)", () => {
+    const copy = { authorId: "x", sourceTeam: 254 }
+    expect(can(admin, "scouting:update", copy)).toBe(false)
+    expect(can(admin, "comment:delete", copy)).toBe(false)
+  })
+
   it("private notes are the author's only, admins included (ADR-040)", () => {
     expect(
       can(admin, "comment:read", { authorId: "s", visibility: "private" })

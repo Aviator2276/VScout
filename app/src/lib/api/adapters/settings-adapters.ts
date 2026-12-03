@@ -16,6 +16,7 @@ export const teamSettingsAdapter: EntityAdapter<"teamSettings"> = {
     id: "team",
     teamNumber: w.teamNumber ?? null,
     tags: w.tags ?? [],
+    sharingHiddenTeams: w.sharingHiddenTeams ?? [],
     syncState: "synced",
   }),
 }

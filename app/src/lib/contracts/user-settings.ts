@@ -41,6 +41,8 @@ export const userSettingsDocument = z.looseObject({
   notifications: notificationSettings.default(notificationSettings.parse({})),
   snippets: z.array(z.string().max(60)).max(30).optional(),
   celebrate: z.boolean().default(true),
+  /** show data other teams share with this team (features/sharing.md SH-8); off by default */
+  showSharedData: z.boolean().default(false).catch(false),
   /** the tab screens' background (owner); unknown values from a newer app fall back to none */
   /** "none", a gradient name, "shape:<file>" or "custom:<file>" (config/app-backgrounds.ts);
    *  an id this build doesn't know shows no background */

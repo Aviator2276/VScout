@@ -4,6 +4,7 @@ import { authHandlers } from "./auth"
 import { metaHandlers } from "./meta"
 import { pushHandlers } from "./push"
 import { sessionHandlers } from "./sessions"
+import { sharingHandlers } from "./sharing"
 import { syncHandlers } from "./sync"
 import { writeHandlers } from "./writes"
 
@@ -15,6 +16,7 @@ export const handlers: Array<RequestHandler> = [
   ...authHandlers,
   ...syncHandlers,
   ...adminHandlers,
+  ...sharingHandlers,
   ...writeHandlers,
   ...pushHandlers,
 ]

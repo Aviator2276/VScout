@@ -1,5 +1,6 @@
 // "Needs scouting" for this user (scout-tab.md S1): the schedule and the live entries through the
 // pure recommender. Idle while scouting is closed for scouters; empty when every robot is covered.
+import { ownOnly } from "@/lib/sharing/shared-data"
 import { useMemo } from "react"
 import { DEFAULT_RECOMMENDER } from "@/lib/contracts/event-settings"
 import type { RecommenderConfig } from "@/lib/contracts/event-settings"
@@ -46,7 +47,8 @@ export function useRecommendation(
         db.eventSettings.get(eventKey),
       ])
       return {
-        entries: entries.map((e) => ({
+        // what our scouters still need to cover; shared copies don't count
+        entries: ownOnly(entries).map((e) => ({
           matchKey: e.matchKey,
           teamNumber: e.teamNumber,
           authorId: e.authorId,

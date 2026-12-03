@@ -1,6 +1,7 @@
 // What the pit map colors each pit by (features/pit-map.md "Data"): which teams have a pit-scouting
 // record and which have a robot photo at this event, plus team names for search. Live from Dexie;
 // a decoration, so it falls back to "nothing yet" rather than blocking the map.
+import { ownOnly } from "@/lib/sharing/shared-data"
 import { useDataRuntime } from "@/lib/db/react/data-runtime"
 import { useLiveOr } from "@/lib/db/react/data-state-hooks"
 import type { PitProgress } from "../utils/pit-map-model"
@@ -17,8 +18,8 @@ export function usePitProgress(eventKey: string): PitProgress {
         db.mediaAssets.where("eventKey").equals(eventKey).toArray(),
       ])
       return {
-        scouted: new Set(pits.map((p) => p.teamNumber)),
-        photographed: new Set(photos.map((p) => p.teamNumber)),
+        scouted: new Set(ownOnly(pits).map((p) => p.teamNumber)),
+        photographed: new Set(ownOnly(photos).map((p) => p.teamNumber)),
       }
     },
     [db, eventKey],

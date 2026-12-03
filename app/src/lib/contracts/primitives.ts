@@ -35,6 +35,12 @@ export const wireOwnedMeta = {
   authorId: recordId,
   createdAt: isoDateTime,
   updatedBy: recordId.optional(), // set when an admin edited someone else's record
+  /** another team's shared copy, read-only (features/sharing.md SH-5) */
+  sourceTeam: teamNumber.optional().catch(undefined),
+  /** the author's first tag or role on that team ("Mentor"); never a name */
+  sourceLabel: z.string().max(40).optional().catch(undefined),
+  /** hidden for everyone on this team (SH-7) */
+  sharedHidden: z.boolean().optional().catch(undefined),
 }
 
 /** Records carrying a game-module payload (§4.5). `data` is validated by the game module. */

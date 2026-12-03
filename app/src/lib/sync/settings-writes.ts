@@ -18,6 +18,7 @@ export type SettingsPatch = Partial<
     | "appBackground"
     | "notifications"
     | "celebrate"
+    | "showSharedData"
     | "dismissedTips"
     | "help"
     | "snippets"

@@ -1,5 +1,6 @@
 // Reads for Settings → Admin (features/admin.md). Everything comes from Dexie; online-only admin
 // requests refresh it (users, audit) through useAdminActions.
+import { ownOnly } from "@/lib/sharing/shared-data"
 import { useCallback, useEffect } from "react"
 import {
   useAdminActions,
@@ -129,7 +130,7 @@ export function useTeamComments(
     deps: [eventKey],
     share: (c) => `${c.id}:${c.rev}`,
     query: async () =>
-      (await db.comments.where("eventKey").equals(eventKey).toArray())
+      ownOnly(await db.comments.where("eventKey").equals(eventKey).toArray())
         .filter((c) => c.visibility === "team")
         .sort((a, b) => b.createdAt - a.createdAt)
         .slice(0, 100),
