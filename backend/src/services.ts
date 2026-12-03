@@ -1,4 +1,5 @@
 // Wires every component together. Tests build it with fakes (clock, push sender, fetch, no MQTT).
+import type { SharingPort } from "./platform/sharing.js"
 import { join, resolve } from "node:path"
 import type { Config } from "./config.js"
 import { defaultTeam, pwaOriginFor } from "./config.js"
@@ -41,6 +42,8 @@ export interface ServiceOverrides {
   teamDir?: string
   /** shared JWT and VAPID keys live here; default: the team's own database */
   keyDb?: Db
+  /** sharing between teams (features/sharing.md); only a multi-team registry provides it */
+  sharing?: SharingPort
 }
 
 export interface TeamInfo {
@@ -109,6 +112,7 @@ export function createServices(config: Config, o: ServiceOverrides = {}) {
     changeStream: true,
     matchPush: !!config.NEXUS_API_KEY && push.enabled,
     multiTeam: true,
+    sharing: !!o.sharing,
   })
   const sysStatus = () => ({
     v: 1,
@@ -155,6 +159,7 @@ export function createServices(config: Config, o: ServiceOverrides = {}) {
 
   return {
     config,
+    sharing: o.sharing ?? null,
     team,
     teamDir,
     topicRoot,

@@ -21,7 +21,8 @@ export interface Actor extends Viewer {
   eventKey?: string | undefined
 }
 
-const SERVER_FIELDS = ["rev", "authorId", "createdAt", "updatedAt", "updatedBy", "eventKey"]
+// sourceTeam/sourceLabel/sharedHidden mark another team's shared copies (features/sharing.md)
+const SERVER_FIELDS = ["rev", "authorId", "createdAt", "updatedAt", "updatedBy", "eventKey", "sourceTeam", "sourceLabel", "sharedHidden"]
 
 function strip(body: Record<string, unknown>): Record<string, unknown> {
   const out = { ...body }
@@ -139,6 +140,8 @@ export class Writes {
 
   /** Can the actor see this record at all? (keeps DMs and private notes from leaking via 409s) */
   private visible(entity: EntityName, rec: Rec, actor: Actor): boolean {
+    // guests never see another team's shared data (SH-10)
+    if (rec.sourceTeam !== undefined && actor.role === "guest") return false
     if (entity === "comment" && rec.visibility === "private") return rec.authorId === actor.id
     if (entity === "message") {
       const dm = dmParticipants(String(rec.channelId))
@@ -210,6 +213,8 @@ export class Writes {
 
   /** Author or admin; DMs and private notes are never moderated by admins. */
   private mayChange(entity: EntityName, rec: Rec, actor: Actor): boolean {
+    // another team's shared copy is read-only for everyone here (SH-5)
+    if (rec.sourceTeam !== undefined) throw problem(403, "shared_read_only", { current: rec })
     if (rec.authorId === actor.id) return true
     if (actor.role !== "admin") {
       // a picklist's owner manages the entries in it

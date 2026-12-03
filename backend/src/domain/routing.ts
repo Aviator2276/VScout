@@ -42,6 +42,8 @@ export function targetsFor(
   rec: Record<string, unknown>,
   lookupMessage: MessageLookup
 ): LogTarget[] {
+  // another team's shared copy: members only, never guests (features/sharing.md SH-10)
+  if (rec.sourceTeam !== undefined && rec.eventKey) return [{ scope: `event:${String(rec.eventKey)}`, audience: "staff" }]
   switch (entity) {
     case "event":
     case "team":

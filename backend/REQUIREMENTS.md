@@ -1284,7 +1284,7 @@ Usernames become unique *per team*.
 | 2 | Tenant unit | One team per team number | `teams.number` is the key; folder `DATA_DIR/teams/<n>/` |
 | 3 | Hosting | Hosted by us, with a self-host guide | §18 |
 | 4 | Sign-up | Invite-only: the server admin creates the team and its first admin | `POST /api/v1/platform/teams` |
-| 5 | Sharing between teams | Later (Phase 5), discussed first | not built |
+| 5 | Sharing between teams | Per event, offered and accepted, one- or two-way (2026-12-03) | `src/platform/sharing.ts`, `/sharing` routes; `.plan/features/sharing.md` |
 | 6 | Leaving | Export window, then deletion | `DELETE /platform/teams/:n` locks members out now, deletes after `TEAM_DELETE_GRACE_DAYS` (30) |
 | 7 | Cost | Free, for teams that co-op with us | no quotas or plans |
 | — | Server admin | A separate account, not a team admin; it can't read any team's data | `PLATFORM_ADMIN_USERNAME` / `_PASSWORD` |

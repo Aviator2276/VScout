@@ -8,6 +8,7 @@ import { mediaRoutes } from "./media.js"
 import { metaRoutes } from "./meta.js"
 import { pushRoutes } from "./push.js"
 import { recordRoutes } from "./records.js"
+import { sharingRoutes } from "./sharing.js"
 import { syncRoutes } from "./sync.js"
 
 /** The path as the router sees it (percent-decoded), so `/%61uth/login` can't dodge the list. */
@@ -31,5 +32,6 @@ export async function registerRoutes(api: FastifyInstance, ctx: Ctx) {
   await syncRoutes(api, ctx)
   await pushRoutes(api, ctx)
   await mediaRoutes(api, ctx)
+  await sharingRoutes(api, ctx)
   await recordRoutes(api, ctx)
 }

@@ -2,6 +2,7 @@
 // and the registry of team runtimes. Each team is today's single-team server pointed at its own
 // folder: its own Services, its own Fastify app, its own scheduler. The front dispatcher
 // (front.ts) picks the team for each request.
+import { SHARING_MIGRATION, Sharing } from "./sharing.js"
 import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import type { FastifyInstance } from "fastify"
@@ -39,6 +40,8 @@ export const PLATFORM_MIGRATIONS: string[] = [
     created_at INTEGER NOT NULL
   );
   `,
+  // sharing between teams (features/sharing.md)
+  SHARING_MIGRATION,
 ]
 
 export type TeamStatus = "active" | "suspended" | "deleting"
@@ -71,6 +74,7 @@ export class TeamRegistry {
   private jobsStarted = false
   readonly clock: Clock
   readonly defaultTeam: number
+  readonly sharing: Sharing
 
   constructor(
     readonly config: Config,
@@ -79,6 +83,15 @@ export class TeamRegistry {
   ) {
     this.clock = overrides.clock ?? systemClock
     this.defaultTeam = defaultTeam(config)
+    this.sharing = new Sharing({
+      db,
+      clock: this.clock,
+      teamName: (n) => this.get(n)?.name ?? null,
+      teamActive: (n) => this.get(n)?.status === "active",
+      teamNumbers: () => this.list().map((t) => t.number),
+      services: async (n) => (await this.open(n)).s,
+      log: (m, d) => (overrides.log ?? ((msg: string, data?: unknown) => console.log(`[vscout] ${msg}`, data ?? "")))(m, d),
+    })
     // one upstream request per event for all teams (Phase 3)
     this.overrides = { ...overrides, fetcher: sharedFetcher(overrides.fetcher ?? ((u, i) => fetch(u, i)), this.clock) }
   }
@@ -192,7 +205,14 @@ export class TeamRegistry {
     const row = this.get(number)
     if (!row) throw problem(404, "team_not_found")
     const info: TeamInfo = { number, name: row.name, isDefault: number === this.defaultTeam }
-    const s = createServices(this.config, { ...this.overrides, team: info, teamDir: this.teamDir(number), keyDb: this.db })
+    const s = createServices(this.config, {
+      ...this.overrides,
+      team: info,
+      teamDir: this.teamDir(number),
+      keyDb: this.db,
+      sharing: this.sharing.port(number),
+    })
+    this.sharing.attach(number, s)
     const { app, ctx } = await buildApp(s)
     await app.ready()
     if (this.link) s.publisher.attach(this.link)
@@ -254,6 +274,7 @@ export class TeamRegistry {
     if (!r) return
     this.runtimes.delete(number)
     this.lastUsed.delete(number)
+    this.sharing.release(number)
     const rt = await r.catch(() => null)
     if (!rt) return
     rt.s.publisher.stop()
