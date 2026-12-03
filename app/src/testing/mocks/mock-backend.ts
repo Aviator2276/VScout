@@ -101,6 +101,11 @@ export const mockBackend = {
   accounts: new Map<string, MockAccount>(),
   /** admin-managed accounts (GET/POST/PATCH /admin/users) */
   users: new Map<string, MockRecord>(),
+  /**
+   * Teams on this server (features/multi-team.md). Empty = a single-team server: no
+   * capabilities.multiTeam and no GET /teams. The dev mock sets it from MOCK_API_TEAMS.
+   */
+  teams: [] as Array<{ number: number; name: string }>,
   /** guest codes in use by other events (409 guest_code_taken) */
   takenGuestCodes: new Set<string>(),
   idempotency: new Map<string, StoredResponse>(),
@@ -124,6 +129,7 @@ export const mockBackend = {
     this.role = "scouter"
     this.userId = MOCK_USER_ID
     this.perDeviceSessions = false
+    this.teams = []
     this.realClock = false
     this.lastNow = 0
     this.sessions = new Map()

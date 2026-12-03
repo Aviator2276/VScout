@@ -4,12 +4,7 @@
 import { useId } from "react"
 import { Dropdown } from "@/components/controls/dropdown"
 import type { TeamOption } from "@/lib/api/adapters/team-adapter"
-
-export function teamLabel(t: TeamOption): string {
-  return t.name && t.name !== `Team ${t.number}`
-    ? `${t.number} · ${t.name}`
-    : `Team ${t.number}`
-}
+import { teamLabel } from "@/lib/team/team"
 
 export function TeamPicker({
   teams,

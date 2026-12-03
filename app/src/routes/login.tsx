@@ -2,10 +2,10 @@ import { createFileRoute, redirect, useRouter } from "@tanstack/react-router"
 import { useEffect, useSyncExternalStore } from "react"
 import { useGlossary } from "@/components/glossary/glossary-provider"
 import { LoginScreen } from "@/features/auth/components/login-screen"
-import { TeamPicker, teamLabel } from "@/features/auth/components/team-picker"
+import { TeamPicker } from "@/features/auth/components/team-picker"
 import { loginSearch } from "@/features/auth/types/login-search"
 import { useOnline } from "@/hooks/use-online"
-import { activeTeam, hostTeam, selectTeam } from "@/lib/team/team"
+import { activeTeam, hostTeam, selectTeam, teamLabel } from "@/lib/team/team"
 import { safeRedirect } from "@/utils/safe-redirect"
 
 export const Route = createFileRoute("/login")({

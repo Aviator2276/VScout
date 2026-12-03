@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as AuthedRouteImport } from './routes/_authed'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as ServerAdminRouteImport } from './routes/server-admin'
 import { Route as AuthedEventRouteImport } from './routes/_authed/_event'
 import { Route as AuthedOnboardingRouteImport } from './routes/_authed/onboarding'
 import { Route as DevGalleryRouteImport } from './routes/dev/gallery'
@@ -78,6 +79,11 @@ const AuthedRoute = AuthedRouteImport.update({
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ServerAdminRoute = ServerAdminRouteImport.update({
+  id: '/server-admin',
+  path: '/server-admin',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthedEventRoute = AuthedEventRouteImport.update({
@@ -430,6 +436,7 @@ const AuthedEventTabsSettingsAdminUsersUserIdRoute =
 export interface FileRoutesByFullPath {
   '/': typeof AuthedEventTabsIndexRoute
   '/login': typeof LoginRoute
+  '/server-admin': typeof ServerAdminRoute
   '/onboarding': typeof AuthedOnboardingRoute
   '/dev/gallery': typeof DevGalleryRoute
   '/scouting': typeof AuthedEventScoutingRouteRouteWithChildren
@@ -490,6 +497,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof AuthedEventTabsIndexRoute
   '/login': typeof LoginRoute
+  '/server-admin': typeof ServerAdminRoute
   '/onboarding': typeof AuthedOnboardingRoute
   '/dev/gallery': typeof DevGalleryRoute
   '/scouting': typeof AuthedEventScoutingRouteRouteWithChildren
@@ -550,6 +558,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_authed': typeof AuthedRouteWithChildren
   '/login': typeof LoginRoute
+  '/server-admin': typeof ServerAdminRoute
   '/_authed/_event': typeof AuthedEventRouteWithChildren
   '/_authed/onboarding': typeof AuthedOnboardingRoute
   '/dev/gallery': typeof DevGalleryRoute
@@ -615,6 +624,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/login'
+    | '/server-admin'
     | '/onboarding'
     | '/dev/gallery'
     | '/scouting'
@@ -675,6 +685,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/login'
+    | '/server-admin'
     | '/onboarding'
     | '/dev/gallery'
     | '/scouting'
@@ -734,6 +745,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/_authed'
     | '/login'
+    | '/server-admin'
     | '/_authed/_event'
     | '/_authed/onboarding'
     | '/dev/gallery'
@@ -798,6 +810,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   AuthedRoute: typeof AuthedRouteWithChildren
   LoginRoute: typeof LoginRoute
+  ServerAdminRoute: typeof ServerAdminRoute
   DevGalleryRoute: typeof DevGalleryRoute
 }
 
@@ -815,6 +828,13 @@ declare module '@tanstack/react-router' {
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/server-admin': {
+      id: '/server-admin'
+      path: '/server-admin'
+      fullPath: '/server-admin'
+      preLoaderRoute: typeof ServerAdminRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_authed/_event': {
@@ -1439,6 +1459,7 @@ const AuthedRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   AuthedRoute: AuthedRouteWithChildren,
   LoginRoute: LoginRoute,
+  ServerAdminRoute: ServerAdminRoute,
   DevGalleryRoute: DevGalleryRoute,
 }
 export const routeTree = rootRouteImport

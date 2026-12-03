@@ -2,6 +2,8 @@
 // (src/testing/mocks/handlers). Vite loads the TypeScript so the @/ alias works.
 // Sign in as alex (admin) or sam (scouter), password "correct horse 42", or the guest code K7M2QX
 // (src/testing/mocks/seed-dev.ts).
+// MOCK_API_TEAMS="0:Home,2276:Robo Rams" turns on the multi-team sign-in picker
+// (features/multi-team.md); the mock keeps one data set whichever team is picked.
 import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import { createServer as createHttpServer } from "node:http"
 import { resolve } from "node:path"
@@ -55,6 +57,15 @@ const { seedDevData } = await vite.ssrLoadModule(
 )
 seedDevData()
 scheduleSave()
+mockBackend.teams = (process.env.MOCK_API_TEAMS ?? "")
+  .split(",")
+  .map((t) => t.trim())
+  .filter(Boolean)
+  .map((t) => {
+    const [n, ...name] = t.split(":")
+    return { number: Number(n), name: name.join(":").trim() || `Team ${n}` }
+  })
+  .filter((t) => Number.isInteger(t.number) && t.number >= 0)
 
 async function loadHandlers() {
   const mod = await vite.ssrLoadModule(
@@ -68,7 +79,7 @@ function cors(headers) {
   headers.set("Access-Control-Allow-Credentials", "true")
   headers.set(
     "Access-Control-Allow-Headers",
-    "Authorization, Content-Type, Idempotency-Key, If-Match, X-Client-Version"
+    "Authorization, Content-Type, Idempotency-Key, If-Match, X-Client-Version, X-VScout-Team"
   )
   headers.set(
     "Access-Control-Allow-Methods",

@@ -5,7 +5,7 @@ import { http, HttpResponse } from "msw"
 import { wireEventSettings } from "@/lib/contracts/event-settings"
 import { demoEventOptions } from "@/lib/contracts/demo-events"
 import { mockBackend } from "../mock-backend"
-import type { MockRecord } from "../mock-backend"
+import type { MockAccount, MockRecord } from "../mock-backend"
 import { problemResponse } from "./problem"
 import { idempotent, problem, publish } from "./writes"
 
@@ -181,6 +181,7 @@ export const adminHandlers = [
       username: string
       displayName: string
       role: string
+      title?: string | null
     }
     return idempotent(request, body, () => {
       if (mockBackend.role !== "admin") return problem(403, "role_required")
@@ -199,6 +200,7 @@ export const adminHandlers = [
         displayName: body.displayName,
         role: body.role,
         active: true,
+        title: body.title ?? null,
       }
       mockBackend.users.set(user.id, user)
       const passphrase = `${WORDS[n % WORDS.length] ?? "maple"}-${WORDS[(n + 2) % WORDS.length] ?? "rocket"}-${WORDS[(n + 4) % WORDS.length] ?? "harbor"}-${10 + n}`
@@ -206,8 +208,69 @@ export const adminHandlers = [
     })
   }),
 
+  // many accounts with one common password (features/multi-team.md MT-12)
+  http.post("*/api/v1/admin/users/bulk", async ({ request }) => {
+    const body = (await request.json()) as {
+      role: string
+      password: string
+      title?: string | null
+      accounts: Array<{ username: string; displayName?: string }>
+    }
+    return idempotent(request, body, () => {
+      if (mockBackend.role !== "admin") return problem(403, "role_required")
+      const created: Array<MockRecord> = []
+      const skipped: Array<{ username: string; code: string }> = []
+      const seen = new Set<string>()
+      for (const a of body.accounts) {
+        const username = a.username.trim()
+        if (seen.has(username)) {
+          skipped.push({ username, code: "duplicate_in_list" })
+          continue
+        }
+        seen.add(username)
+        if (!/^[A-Za-z0-9._-]{2,40}$/.test(username)) {
+          skipped.push({ username, code: "invalid_username" })
+          continue
+        }
+        if (
+          mockBackend.accounts.has(username) ||
+          [...mockBackend.users.values()].some((u) => u.username === username)
+        ) {
+          skipped.push({ username, code: "username_taken" })
+          continue
+        }
+        const n = mockBackend.users.size + 1
+        const user = {
+          id: `01900000-0000-7000-8000-0000000092${String(n).padStart(2, "0")}`,
+          rev: 1,
+          updatedAt: mockBackend.now(),
+          username,
+          displayName: a.displayName?.trim() || username,
+          role: body.role,
+          active: true,
+          title: body.title ?? null,
+        }
+        mockBackend.users.set(user.id, user)
+        const account: MockAccount = {
+          id: user.id,
+          username,
+          displayName: user.displayName,
+          password: body.password,
+          role: body.role === "admin" ? "admin" : "scouter",
+        }
+        mockBackend.accounts.set(username, account)
+        created.push(user)
+      }
+      return { status: 200, body: { created, skipped } }
+    })
+  }),
+
   http.patch("*/api/v1/admin/users/:id", async ({ request, params }) => {
-    const body = (await request.json()) as { role?: string; active?: boolean }
+    const body = (await request.json()) as {
+      role?: string
+      active?: boolean
+      title?: string | null
+    }
     return idempotent(request, body, () => {
       if (mockBackend.role !== "admin") return problem(403, "role_required")
       const user = mockBackend.users.get(String(params.id))

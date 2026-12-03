@@ -98,3 +98,10 @@ export function adoptSessionTeam(
 export function initTeam(s = storage()): void {
   setTopicRoot(storedTopicRoot(activeTeam(s), s))
 }
+
+/** "2276 · Robo Rams", or "Team 2276" when the name adds nothing */
+export function teamLabel(t: { number: number; name: string }): string {
+  return t.name && t.name !== `Team ${t.number}`
+    ? `${t.number} · ${t.name}`
+    : `Team ${t.number}`
+}

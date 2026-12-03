@@ -82,7 +82,8 @@ export async function buildPlatformApp(registry: TeamRegistry): Promise<FastifyI
     origin: corsOrigins(config.PWA_ORIGIN),
     credentials: true,
     allowedHeaders: ["Authorization", "Content-Type", "X-Client-Version", "X-VScout-Team", "Idempotency-Key"],
-    exposedHeaders: ["Retry-After", "Date"],
+    // Content-Disposition: the export's file name
+    exposedHeaders: ["Retry-After", "Date", "Content-Disposition"],
     methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     maxAge: 600,
   })
@@ -173,7 +174,7 @@ export async function buildPlatformApp(registry: TeamRegistry): Promise<FastifyI
 
   app.get("/api/v1/platform/me", async (req) => {
     const a = await admin(req)
-    return { admin: { id: a.id, username: a.username }, defaultTeam: registry.defaultTeam, serverTime: iso(clock.now()) }
+    return { admin: { id: a.id, username: a.username }, defaultTeam: registry.defaultTeam, deleteGraceDays: config.TEAM_DELETE_GRACE_DAYS, serverTime: iso(clock.now()) }
   })
 
   app.get("/api/v1/platform/teams", async (req) => {

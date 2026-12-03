@@ -1,6 +1,7 @@
 import { http, HttpResponse } from "msw"
 import { wireMeta } from "../../factories/wire"
 import { mockBackend } from "../mock-backend"
+import { problemResponse } from "./problem"
 
 export const metaHandlers = [
   // the server clock: the client derives its clock skew from it (dev: real time)
@@ -17,8 +18,19 @@ export const metaHandlers = [
           ...(mockBackend.perDeviceSessions
             ? { changeStream: true, demoSeed: true }
             : {}),
+          ...(mockBackend.teams.length > 0 ? { multiTeam: true } : {}),
         },
       })
     )
+  ),
+
+  // the sign-in team picker (features/multi-team.md MT-6); the mock keeps one data set for all
+  http.get("*/api/v1/teams", () =>
+    mockBackend.teams.length === 0
+      ? problemResponse(404, "not_found")
+      : HttpResponse.json({
+          items: mockBackend.teams,
+          defaultTeam: mockBackend.teams[0]?.number ?? 0,
+        })
   ),
 ]

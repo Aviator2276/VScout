@@ -1307,7 +1307,8 @@ Usernames become unique *per team*.
 **Server admin API** (`/api/v1/platform/*`, Bearer token from `POST /platform/auth/login`, 1 h):
 `GET /platform/teams`, `POST /platform/teams` (`{number, name, admin?}`), `PATCH /platform/teams/:n`
 (`name`, `status: active|suspended`), `DELETE /platform/teams/:n`, `POST /platform/teams/:n/accounts`,
-`GET /platform/teams/:n/export` (a consistent SQLite copy). `GET /api/v1/teams` is public (the sign-in
+`GET /platform/teams/:n/export` (a consistent SQLite copy). `GET /platform/me` returns
+`{ admin, defaultTeam, deleteGraceDays, serverTime }`. The app's `/server-admin` screen uses these. `GET /api/v1/teams` is public (the sign-in
 picker) unless `PUBLIC_TEAM_LIST=false`.
 
 ## 18. Self-hosting one or several teams

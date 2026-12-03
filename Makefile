@@ -4,6 +4,7 @@
 #   make phone   same, but reachable from a phone on your Wi-Fi (http://<LAN-IP>:3000)
 #
 # Sign in: alex (admin) or sam (scouter), password "correct horse 42"; guest code K7M2QX.
+# Multi-team sign-in picker: make dev MOCK_API_TEAMS="0:Home,2276:Robo Rams"
 
 APP      := app
 PNPM     := pnpm --dir $(APP)

@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router"
-import { useSyncExternalStore } from "react"
+import { useEffect, useState, useSyncExternalStore } from "react"
 import { usePushState } from "@/app/use-push-state"
 import { NavBackButton } from "@/components/layout/nav-back-button"
 import { StackPage } from "@/components/layout/stack-page"
@@ -16,9 +16,11 @@ import {
   ShieldCheck,
   Trash2,
   TriangleAlert,
+  UsersRound,
 } from "@/components/icons/icon"
 import { List } from "@/components/list/list"
 import { useFeedback } from "@/features/feedback/components/feedback-sheet"
+import { SwitchTeamSheet } from "@/features/settings/components/switch-team-sheet"
 import { APP_VERSION } from "@/config/version"
 import { useHomeLayout } from "@/features/home-widgets/api/use-home-layout"
 import { templateName } from "@/features/home-widgets/utils/templates"
@@ -27,6 +29,7 @@ import { useOurTeam } from "@/hooks/use-our-team"
 import { usePrefs } from "@/hooks/use-prefs"
 import { useSession } from "@/hooks/use-session"
 import { can } from "@/lib/authorization"
+import { activeTeam, hostTeam, selectTeam, teamLabel } from "@/lib/team/team"
 import { useNotificationCenter } from "@/features/notifications/components/notification-center"
 import { initials } from "@/utils/initials"
 
@@ -61,6 +64,26 @@ function Settings() {
   const open = useOpenConflicts()
   const conflicts = open.status === "success" ? open.data.length : 0
   const guest = session?.role === "guest"
+  // multi-team servers (features/multi-team.md MT-15): which team, and switching on this device
+  const capabilities = useSyncExternalStore(
+    runtime.capabilities.subscribe,
+    runtime.capabilities.get,
+    runtime.capabilities.get
+  )
+  const teamList = useSyncExternalStore(
+    runtime.teams.subscribe,
+    runtime.teams.getSnapshot,
+    runtime.teams.getSnapshot
+  )
+  useEffect(() => {
+    if (capabilities.multiTeam) void runtime.loadTeams()
+  }, [runtime, capabilities.multiTeam])
+  const [switching, setSwitching] = useState(false)
+  const currentTeam = activeTeam() ?? teamList?.defaultTeam ?? null
+  const team = teamList?.teams.find((t) => t.number === currentTeam)
+  // a team subdomain fixes the team; guests belong to their code's team
+  const canSwitch =
+    !guest && hostTeam() === null && (teamList?.teams.length ?? 0) > 1
   const pending = useSyncExternalStore(
     runtime.sync.status.subscribe,
     () => runtime.sync.status.getSnapshot().phase,
@@ -91,6 +114,30 @@ function Settings() {
           href="/settings/account"
         />
       </List.Section>
+
+      {capabilities.multiTeam && team ? (
+        <List.Section title="Team">
+          <List.Row
+            title="Team"
+            detail={teamLabel(team)}
+            leading={<List.Icon icon={UsersRound} tone="green" />}
+            {...(canSwitch ? { onSelect: () => setSwitching(true) } : {})}
+          />
+        </List.Section>
+      ) : null}
+      {canSwitch && teamList && currentTeam !== null ? (
+        <SwitchTeamSheet
+          open={switching}
+          teams={teamList.teams}
+          current={currentTeam}
+          onClose={() => setSwitching(false)}
+          onPick={(n) => {
+            // reopen the app on that team's database and sign-in
+            selectTeam(n)
+            location.assign("/")
+          }}
+        />
+      ) : null}
 
       <List.Section title="Event">
         <List.Row
