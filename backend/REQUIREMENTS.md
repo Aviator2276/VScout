@@ -1302,7 +1302,10 @@ Usernames become unique *per team*.
   An existing single-team server upgrades in place: its database becomes the default team's.
 - Every team's runtime (services, app, jobs) opens at start; the LRU of idle teams is left for
   when there are enough teams to need it.
-- Shared reference data (Phase 3) is not built: each team imports its own events.
+- Shared imports (Phase 3): the server's TBA, Statbotics and Nexus keys are shared, so teams send
+  identical upstream requests. `src/imports/shared-fetch.ts` makes them one: concurrent identical
+  GETs share a request, a response stays fresh for 20 s, then it revalidates with its own ETag.
+  Each team still writes the data into its own database and keeps its own revs.
 
 **Server admin API** (`/api/v1/platform/*`, Bearer token from `POST /platform/auth/login`, 1 h):
 `GET /platform/teams`, `POST /platform/teams` (`{number, name, admin?}`), `PATCH /platform/teams/:n`

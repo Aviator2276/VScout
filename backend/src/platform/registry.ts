@@ -9,6 +9,7 @@ import { buildApp } from "../app.js"
 import type { Ctx } from "../app.js"
 import type { Config } from "../config.js"
 import { defaultTeam } from "../config.js"
+import { sharedFetcher } from "../imports/shared-fetch.js"
 import { Db } from "../db/db.js"
 import type { Clock } from "../lib/clock.js"
 import { systemClock } from "../lib/clock.js"
@@ -78,6 +79,8 @@ export class TeamRegistry {
   ) {
     this.clock = overrides.clock ?? systemClock
     this.defaultTeam = defaultTeam(config)
+    // one upstream request per event for all teams (Phase 3)
+    this.overrides = { ...overrides, fetcher: sharedFetcher(overrides.fetcher ?? ((u, i) => fetch(u, i)), this.clock) }
   }
 
   // ---- the team list (platform.db) ---------------------------------------------------------

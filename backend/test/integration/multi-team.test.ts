@@ -16,6 +16,7 @@ import { createFrontHandler, peekTid, resolveTeam } from "../../src/platform/fro
 import { buildPlatformApp, ensurePlatformAdmin } from "../../src/platform/platform-app.js"
 import { TeamRegistry, openPlatformDb } from "../../src/platform/registry.js"
 import { RpcServer } from "../../src/realtime/rpc.js"
+import { tbaMatches } from "../fixtures/upstream.js"
 import { FakeLink, FakeUpstream, id, scoutEntryBody } from "../helpers.js"
 
 const EK = "2026casj"
@@ -26,6 +27,7 @@ interface Env {
   base: string
   clock: ManualClock
   links: Map<number, FakeLink>
+  upstream: FakeUpstream
   close: () => Promise<void>
 }
 
@@ -40,7 +42,8 @@ async function start(overrides: Partial<Config> = {}): Promise<Env> {
     PLATFORM_ADMIN_PASSWORD: "very-long-secret-1",
     ...overrides,
   })
-  const registry = new TeamRegistry(config, openPlatformDb(config), { clock, pushSender: null, fetcher: new FakeUpstream().fetch, log: () => {} })
+  const upstream = new FakeUpstream()
+  const registry = new TeamRegistry(config, openPlatformDb(config), { clock, pushSender: null, fetcher: upstream.fetch, log: () => {} })
   registry.migrateLegacy()
   registry.ensureFromConfig()
   await ensurePlatformAdmin(registry, config.PLATFORM_ADMIN_USERNAME, config.PLATFORM_ADMIN_PASSWORD)
@@ -60,6 +63,7 @@ async function start(overrides: Partial<Config> = {}): Promise<Env> {
     base,
     clock,
     links,
+    upstream,
     close: async () => {
       server.closeAllConnections()
       await new Promise<void>((r) => server.close(() => r()))
@@ -347,5 +351,19 @@ describe("MT-F closing idle teams", () => {
       env = await start()
       rmSync(dir, { recursive: true, force: true })
     }
+  })
+})
+
+describe("MT-G shared imports (Phase 3)", () => {
+  it("two teams importing the same event make one upstream request; each gets the data", async () => {
+    await env.close()
+    env = await start({ TBA_API_KEY: "tba-test" })
+    const url = `https://www.thebluealliance.com/api/v3/event/${EK}/matches`
+    env.upstream.routes.set(url, tbaMatches())
+    const [a, b] = [await env.registry.open(2276), await env.registry.open(1234)]
+    const counts = await Promise.all([a.s.importer.run("matches", EK), b.s.importer.run("matches", EK)])
+    expect(counts[0]).toBeGreaterThan(0)
+    expect(counts[1]).toBe(counts[0])
+    expect(env.upstream.calls.filter((c) => c === url)).toHaveLength(1)
   })
 })
